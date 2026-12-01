@@ -21,7 +21,6 @@ const FINISH_STREEP = [Vector2i(14, 8), Vector2i(15, 8)]   # geel-zwarte streep:
 const SAW = preload("res://Scenes/Obstacles/Sawblade.tscn")
 const BALL = preload("res://Scenes/Obstacles/WreckingBall.tscn")
 const PLATFORM = preload("res://Scenes/Obstacles/MovingPlatform.tscn")
-const TUTORIAL = preload("res://Scenes/Tutorial.tscn")
 const Achtergrond = preload("res://Scripts/construction_background.gd")
 const TouchControls = preload("res://Scripts/touch_controls.gd")
 const StarPickup = preload("res://Scripts/star_pickup.gd")
@@ -116,15 +115,6 @@ func _ready() -> void:
 	var controls = TouchControls.new()
 	laag.add_child(controls)
 	controls.setup(player, level == 1)
-
-	if level == 1:
-		var tut = TUTORIAL.instantiate()
-		tut.position = spawn - Vector2(-93, 270)
-		tut.visible = not (GameManager.is_mobile() or GameManager.touch_testen)
-		add_child(tut)
-		var on_touch = func(actief: bool): tut.visible = not actief
-		GameManager.touch_status_gewijzigd.connect(on_touch)
-		tut.tree_exiting.connect(func(): GameManager.touch_status_gewijzigd.disconnect(on_touch))
 
 func _camera_portret() -> void:
 	var beeld = get_viewport().get_visible_rect().size
