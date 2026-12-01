@@ -16,6 +16,7 @@
 [ext_resource type="AudioStream" uid="uid://dsm31ajqsoae8" path="res://Wav Sounds/snapping-stick1.wav" id="10_5pcch"]
 [ext_resource type="Script" uid="uid://bh20rythjx2i4" path="res://Scripts/stars_ui.gd" id="16_ktnig"]
 [ext_resource type="Script" uid="uid://wcd4rgj7pjuv" path="res://Scripts/settings_button.gd" id="16_ms3ee"]
+[ext_resource type="Script" uid="uid://b5w7ehjn2yg75" path="res://Scripts/jump_hint.gd" id="18_8r6kd"]
 [ext_resource type="PackedScene" uid="uid://c45j7ach0tm55" path="res://Scenes/VolumeWidget.tscn" id="18_x3xnh"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_rbgxu"]
@@ -133,5 +134,11 @@ offset_left = 927.0
 offset_top = 25.0
 offset_right = 1031.0
 offset_bottom = 161.0
+
+[node name="JumpHint" type="Control" parent="CanvasLayer/HUD" unique_id=1790309214]
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 40.0
+script = ExtResource("18_8r6kd")
 
 [connection signal="body_entered" from="FinishFlag" to="Player" method="_on_finish_button_body_entered"]
