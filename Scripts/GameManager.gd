@@ -11,7 +11,10 @@ const SAVE_PATH = "user://save.cfg"
 ## Input Devices > Pointing > Emulate Touch From Mouse aanzetten)
 @export var touch_testen: bool = false
 
+signal touch_status_gewijzigd(actief: bool)
+
 var current_level: int = 1
+var touch_actief: bool = false
 
 # Scenes 1 keer laden en vasthouden: anders laadt Godot bij elk nieuw level alle geluiden en
 # plaatjes opnieuw (~80 ms hapering per levelwissel).
@@ -24,10 +27,21 @@ func _ready() -> void:
 	# standen even groot en zie je in portret ~18 tiles breed.
 	get_tree().root.size_changed.connect(_pas_orientatie_aan)
 	_pas_orientatie_aan()
+	touch_actief = _is_puur_mobiel() or DisplayServer.is_touchscreen_available()
 	game_scene = load(GAME_SCENE)
 	selector_scene = load(SELECTOR_SCENE)
 	load_progress()
 	current_level = highest_unlocked()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and event.pressed:
+		if not touch_actief:
+			touch_actief = true
+			touch_status_gewijzigd.emit(true)
+	elif event is InputEventKey and event.pressed:
+		if touch_actief and not touch_testen and not _is_puur_mobiel():
+			touch_actief = false
+			touch_status_gewijzigd.emit(false)
 
 func _pas_orientatie_aan() -> void:
 	var root = get_tree().root
@@ -35,9 +49,12 @@ func _pas_orientatie_aan() -> void:
 	if root.content_scale_size != gewenst:
 		root.content_scale_size = gewenst
 
-# Telefoon of tablet (ook in de browser)
-func is_mobile() -> bool:
+func _is_puur_mobiel() -> bool:
 	return OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("android") or OS.has_feature("ios")
+
+# Telefoon, tablet of computer met touchscreen (ook in de browser)
+func is_mobile() -> bool:
+	return touch_actief or touch_testen
 
 func save_level_stars(level: int, stars: int) -> void:
 	level_stars[level] = max(level_stars.get(level, 0), stars)

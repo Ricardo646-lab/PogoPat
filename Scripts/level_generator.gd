@@ -109,19 +109,22 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(_camera_portret)
 	_camera_portret()
 
-	var touch = GameManager.is_mobile() or GameManager.touch_testen
-	if touch:
-		# Joystick + springknop; in level 1 lichten ze op tot je ze gebruikt
-		var laag = CanvasLayer.new()
-		laag.layer = 4
-		add_child(laag)
-		var controls = TouchControls.new()
-		laag.add_child(controls)
-		controls.setup(player, level == 1)
-	elif level == 1:
+	# Joystick + springknop altijd aanmaken; touch_controls.gd regelt zelf zijn zichtbaarheid
+	var laag = CanvasLayer.new()
+	laag.layer = 4
+	add_child(laag)
+	var controls = TouchControls.new()
+	laag.add_child(controls)
+	controls.setup(player, level == 1)
+
+	if level == 1:
 		var tut = TUTORIAL.instantiate()
 		tut.position = spawn - Vector2(-93, 270)
+		tut.visible = not (GameManager.is_mobile() or GameManager.touch_testen)
 		add_child(tut)
+		var on_touch = func(actief: bool): tut.visible = not actief
+		GameManager.touch_status_gewijzigd.connect(on_touch)
+		tut.tree_exiting.connect(func(): GameManager.touch_status_gewijzigd.disconnect(on_touch))
 
 func _camera_portret() -> void:
 	var beeld = get_viewport().get_visible_rect().size

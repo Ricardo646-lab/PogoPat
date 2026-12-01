@@ -1,6 +1,6 @@
 extends Control
 
-# Touch-besturing voor telefoon/tablet:
+# Touch-besturing voor telefoon/tablet en touchscreen-pc's:
 #   - joystick vast linksonder: analoog links/rechts (half duwen = langzamer en kleinere mikhoek)
 #   - springknop rechtsonder: ingedrukt houden = opladen, loslaten = springen. Laadring rond de knop.
 # Alles schaalt mee met de korte kant van het scherm (werkt liggend en staand).
@@ -33,6 +33,19 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS     # loslaten moet ook werken als het spel even pauzeert
 	resized.connect(queue_redraw)
 
+	var gm = get_node_or_null("/root/GameManager")
+	if gm:
+		gm.touch_status_gewijzigd.connect(_on_touch_status_gewijzigd)
+		visible = gm.is_mobile()
+	else:
+		visible = DisplayServer.is_touchscreen_available()
+
+func _on_touch_status_gewijzigd(actief: bool) -> void:
+	if not actief:
+		_alles_los()
+	visible = actief
+	queue_redraw()
+
 func _exit_tree() -> void:
 	_alles_los()
 
@@ -41,7 +54,7 @@ func _notification(what: int) -> void:
 		_alles_los()
 
 func _process(delta: float) -> void:
-	if pulseren:
+	if visible and pulseren:
 		tijd += delta
 		queue_redraw()
 
@@ -62,6 +75,11 @@ func _knop_centrum() -> Vector2:
 # --- Invoer (meerdere vingers tegelijk) ---
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
+		if event.pressed and not visible:
+			visible = true
+			queue_redraw()
+		if not visible:
+			return
 		var p = event.position
 		if event.pressed:
 			if joy_touch == -1 and p.distance_to(_joy_centrum()) < _kort() * JOY_STRAAL * RAAKVLAK:
@@ -81,7 +99,7 @@ func _input(event: InputEvent) -> void:
 				knop_touch = -1
 				Input.action_release("charge_jump")
 		queue_redraw()
-	elif event is InputEventScreenDrag and event.index == joy_touch:
+	elif visible and event is InputEventScreenDrag and event.index == joy_touch:
 		_zet_joystick(event.position)
 		queue_redraw()
 
