@@ -244,6 +244,53 @@ func _text(s: String, rect: Rect2, font_size: int, color: Color, vcenter: bool =
 	draw_string(font, Vector2(rect.position.x, base), s, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
 	draw_string(font, Vector2(rect.position.x + 0.8, base), s, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
 
+func _draw_arrow_icon(center: Vector2, dir: Vector2, length: float, color: Color) -> void:
+	var half := length * 0.5
+	var tip := center + dir * half
+	var tail := center - dir * half
+	var perp := Vector2(-dir.y, dir.x)
+	var head_len := length * 0.46
+	var head_w := length * 0.38
+	var stroke := maxf(2.0, length * 0.16)
+	draw_line(tail, tip - dir * (head_len * 0.6), color, stroke, true)
+	draw_colored_polygon(PackedVector2Array([
+		tip,
+		tip - dir * head_len + perp * head_w,
+		tip - dir * head_len - perp * head_w,
+	]), color)
+
+func _draw_alt_keys(rect: Rect2, font_size: int, color: Color, is_jump: bool) -> void:
+	var font := get_theme_default_font()
+	var cy := rect.position.y + rect.size.y * 0.5
+	var baseline := cy + font_size * 0.35
+	var arrow_len := font_size * 0.82
+
+	if is_jump:
+		var s1 := "or W / "
+		var w1 := font.get_string_size(s1, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var total_w := w1 + arrow_len
+		var cur_x := rect.position.x + (rect.size.x - total_w) * 0.5
+		draw_string(font, Vector2(cur_x, baseline), s1, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		draw_string(font, Vector2(cur_x + 0.7, baseline), s1, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		cur_x += w1
+		_draw_arrow_icon(Vector2(cur_x + arrow_len * 0.5, cy), Vector2.UP, arrow_len, color)
+	else:
+		var s1 := "or "
+		var s2 := " / "
+		var w1 := font.get_string_size(s1, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var w2 := font.get_string_size(s2, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var total_w := w1 + arrow_len + w2 + arrow_len
+		var cur_x := rect.position.x + (rect.size.x - total_w) * 0.5
+		draw_string(font, Vector2(cur_x, baseline), s1, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		draw_string(font, Vector2(cur_x + 0.7, baseline), s1, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		cur_x += w1
+		_draw_arrow_icon(Vector2(cur_x + arrow_len * 0.5, cy), Vector2.LEFT, arrow_len, color)
+		cur_x += arrow_len
+		draw_string(font, Vector2(cur_x, baseline), s2, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		draw_string(font, Vector2(cur_x + 0.7, baseline), s2, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		cur_x += w2
+		_draw_arrow_icon(Vector2(cur_x + arrow_len * 0.5, cy), Vector2.RIGHT, arrow_len, color)
+
 func _draw_keycap(base_rect: Rect2, label: String, pr: float, font_ratio: float) -> void:
 	var kh := base_rect.size.y
 	var kr := Rect2(base_rect.position + Vector2(0, pr * kh * 0.14), base_rect.size)
@@ -350,7 +397,7 @@ func _draw_move_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 
 	if mobile:
 		var r := 0.15 * h
-		var c := Vector2(lx + lw * 0.5, card.position.y + 0.48 * h)
+		var c := Vector2(lx + lw * 0.5, card.position.y + 0.44 * h)
 		var joy_dir := press_r - press_l
 		draw_circle(c, r, Color(1, 1, 1, 0.22))
 		draw_arc(c, r, 0.0, TAU, 40, Color(1, 1, 1, 0.9), maxf(2.0, h * 0.012), true)
@@ -370,7 +417,7 @@ func _draw_move_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 		var gap := lw * 0.08
 		var key_w := (lw - gap) * 0.5
 		var key_h := 0.24 * h
-		var key_y := card.position.y + 0.35 * h
+		var key_y := card.position.y + 0.28 * h
 		var rect_a := Rect2(lx, key_y, key_w, key_h)
 		var rect_d := Rect2(lx + key_w + gap, key_y, key_w, key_h)
 
@@ -386,9 +433,9 @@ func _draw_move_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 		var press_y := key_y + 0.46 * key_h
 		hand_pos = Vector2(hx, lerpf(hover_y, press_y, active_p))
 
-	_text(move_text, Rect2(lx, card.position.y + 0.72 * h, lw, 0.14 * h), int(0.11 * h), Color(1.0, 0.85, 0.2))
+	_text(move_text, Rect2(lx, card.position.y + 0.64 * h, lw, 0.14 * h), int(0.115 * h), Color(1.0, 0.85, 0.2))
 	if not mobile:
-		_text("or ← / →", Rect2(lx, card.position.y + 0.88 * h, lw, 0.08 * h), int(0.065 * h), Color(1, 1, 1, 0.6))
+		_draw_alt_keys(Rect2(lx, card.position.y + 0.81 * h, lw, 0.13 * h), int(0.092 * h), Color(1, 1, 1, 0.88), false)
 
 	_draw_hand(hand_pos, u_hand)
 
@@ -454,7 +501,7 @@ func _draw_jump_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 
 	if mobile:
 		var r := 0.13 * h
-		var c := Vector2(lx + lw * 0.5, card.position.y + 0.50 * h)
+		var c := Vector2(lx + lw * 0.5, card.position.y + 0.44 * h)
 		target = Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0)
 		var pr := press
 		draw_circle(c, r, Color(1, 1, 1, 0.22 + 0.15 * pr))
@@ -466,11 +513,11 @@ func _draw_jump_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 			draw_arc(c, r + h * 0.03, -PI / 2.0, -PI / 2.0 + TAU * p_charge, 48, Color(1.0, 0.85, 0.2, 0.95), h * 0.03, true)
 	else:
 		var key_h := 0.22 * h
-		var key_rect := Rect2(lx, card.position.y + 0.34 * h, lw, key_h)
+		var key_rect := Rect2(lx, card.position.y + 0.25 * h, lw, key_h)
 		target = key_rect
 		_draw_keycap(key_rect, key_text, press, 0.5)
 		# Laadbalk
-		var bar := Rect2(lx, card.position.y + 0.64 * h, lw, 0.05 * h)
+		var bar := Rect2(lx, card.position.y + 0.54 * h, lw, 0.05 * h)
 		_box(bar, Color(0.04, 0.06, 0.1, 0.85), Color(1, 1, 1, 0.3), 1, bar.size.y * 0.5)
 		if p_charge > 0.02:
 			_box(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p_charge, bar.size.y - 2.0)), Color(1.0, 0.83, 0.18), Color(0, 0, 0, 0), 0, bar.size.y * 0.5)
@@ -478,9 +525,9 @@ func _draw_jump_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 	# Tekst onder de toets
 	var caption := hold_text if t < t_rel else release_text
 	var cap_col := Color(1.0, 0.85, 0.2) if t < t_rel else Color(0.5, 1.0, 0.6)
-	_text(caption, Rect2(lx, card.position.y + 0.72 * h, lw, 0.14 * h), int(0.11 * h), cap_col)
+	_text(caption, Rect2(lx, card.position.y + 0.64 * h, lw, 0.14 * h), int(0.115 * h), cap_col)
 	if not mobile:
-		_text("or W / UP", Rect2(lx, card.position.y + 0.88 * h, lw, 0.08 * h), int(0.065 * h), Color(1, 1, 1, 0.6))
+		_draw_alt_keys(Rect2(lx, card.position.y + 0.81 * h, lw, 0.13 * h), int(0.092 * h), Color(1, 1, 1, 0.88), true)
 
 	# Hand: zweeft boven de toets, drukt hem in en houdt vast
 	var u_hand := minf(0.6 * target.size.y, 0.13 * h)
