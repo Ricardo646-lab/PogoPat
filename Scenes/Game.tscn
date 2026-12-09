@@ -76,6 +76,7 @@ fill_mode = 3
 texture_under = ExtResource("4_ncjpd")
 texture_progress = ExtResource("5_ffsx8")
 script = ExtResource("6_dl4b5")
+max_shake = 4.0
 
 [node name="DeathEffect" type="Node2D" parent="Player" unique_id=1208535131]
 z_index = 2
