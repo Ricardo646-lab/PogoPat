@@ -75,10 +75,12 @@ var active_cracks: Array = []
 @export var draw_scale: float = 4.0:
 	set(v):
 		draw_scale = v
+		_update_all_collisions()
 		queue_redraw()
 @export var feet_y: float = 60.0:
 	set(v):
 		feet_y = v
+		_update_all_collisions()
 		queue_redraw()
 @export var show_collision_guide: bool = true:
 	set(v):
@@ -89,6 +91,16 @@ var is_facing_right: bool = true
 var visual_stretch: float = 0.0
 var squash: float = 0.0
 
+# --- 1) Gladde terreincapsule (geen haken achter randen, geen shape-jitter) ---
+var _terrain_shape: CollisionShape2D = null
+var _terrain_capsule: CapsuleShape2D = null
+
+# --- 2) Exacte hitbox per getekend onderdeel (14 onderdelen) ---
+var _hitbox_area: Area2D = null
+var _hitbox_shapes: Array[CollisionShape2D] = []
+var _hitbox_capsules: Array[CapsuleShape2D] = []
+const HITBOX_PART_COUNT := 14
+
 # --- Camera ---
 @export var camera_node: Camera2D
 
@@ -97,10 +109,18 @@ var level_timer: float = 0.0
 signal respawned   # level_generator zet dan de sterren terug
 @export var auto_next_delay: float = 2.0    # Delay in seconds before auto-advancing after level completion
 
+
 func _ready():
+	_setup_collisions()
+
 	if Engine.is_editor_hint():
 		queue_redraw()
 		return
+
+	# Vloeiende weergave tussen physics-ticks zodat de speler scherp blijft tijdens bewegen
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	if camera_node:
+		camera_node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 
 	var detected := _get_scene_level_number()
 	if detected != -1 and has_node("/root/GameManager"):
@@ -113,6 +133,73 @@ func _ready():
 		poki.call("gameLoadingFinished")
 
 	PokiEvents.level_started(GameManager.current_level)
+
+
+func _setup_collisions() -> void:
+	# Oude losse pil uit de scene opruimen
+	var old_pill := get_node_or_null("PlayerCollision")
+	if old_pill:
+		old_pill.queue_free()
+
+	if is_instance_valid(_terrain_shape):
+		_terrain_shape.queue_free()
+	if is_instance_valid(_hitbox_area):
+		_hitbox_area.queue_free()
+
+	# 1. Gladde terreincapsule op CharacterBody2D (blijft vaste maat -> geen jitter)
+	_terrain_shape = CollisionShape2D.new()
+	_terrain_shape.name = "TerrainCapsule"
+	_terrain_capsule = CapsuleShape2D.new()
+	_terrain_shape.shape = _terrain_capsule
+	add_child(_terrain_shape)
+
+	# 2. Area2D met 14 capsules exact op elk getekend onderdeel (voor zagen, kogels, spikes)
+	_hitbox_area = Area2D.new()
+	_hitbox_area.name = "BodyHitbox"
+	_hitbox_area.collision_layer = 0
+	_hitbox_area.collision_mask = collision_mask
+	_hitbox_area.monitorable = false
+	_hitbox_area.monitoring = true
+	add_child(_hitbox_area)
+
+	_hitbox_shapes.clear()
+	_hitbox_capsules.clear()
+	for i in range(HITBOX_PART_COUNT):
+		var cs := CollisionShape2D.new()
+		var cap := CapsuleShape2D.new()
+		cs.shape = cap
+		_hitbox_area.add_child(cs)
+		_hitbox_shapes.append(cs)
+		_hitbox_capsules.append(cap)
+
+	if not Engine.is_editor_hint():
+		_hitbox_area.area_entered.connect(_on_hitbox_area_entered)
+		_hitbox_area.body_shape_entered.connect(_on_hitbox_body_shape_entered)
+
+	_update_all_collisions()
+
+
+func _on_hitbox_area_entered(area: Area2D) -> void:
+	if is_dead or level_finished or not has_started:
+		return
+	var obj := area.get_parent()
+	if obj == null:
+		return
+	if "launch_power" in obj and obj.has_method("_on_ball_hit"):
+		obj._on_ball_hit(self)
+	elif "teeth" in obj or obj.has_method("_on_body_entered"):
+		die()
+
+
+func _on_hitbox_body_shape_entered(body_rid: RID, body: Node2D, _body_shape_index: int, _local_shape_index: int) -> void:
+	if is_dead or level_finished or not has_started:
+		return
+	if body is TileMapLayer and body.has_method("get_coords_for_body_rid"):
+		var coords: Vector2i = body.get_coords_for_body_rid(body_rid)
+		var tile_data: TileData = body.get_cell_tile_data(coords)
+		if tile_data and tile_data.get_custom_data("is_trap") == true:
+			die()
+
 
 func _get_audio_manager() -> Node:
 	if has_node("/root/AudioManager"):
@@ -206,6 +293,20 @@ func _spawn_pogo_cloud(burst_config: Dictionary) -> void:
 	get_node("/root/Spark").call("burst", feet_pos, burst_config)
 
 
+# Alleen true als echt de punt van de pogostick op de grond staat (voorkomt zweven aan randen)
+func _is_pogo_tip_on_floor() -> bool:
+	if not is_on_floor():
+		return false
+	var tip_threshold_y := feet_y - 7.0 * draw_scale
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		if col.get_normal().y < -0.7:
+			var local_hit := to_local(col.get_position())
+			if local_hit.y >= tip_threshold_y:
+				return true
+	return false
+
+
 func _physics_process(delta):
 	if has_started and not is_dead:
 		level_timer += delta
@@ -233,14 +334,15 @@ func _physics_process(delta):
 		just_released_charge = true
 
 	var direction = Input.get_axis("move_left", "move_right")
-	var wants_charge = Input.is_action_pressed("charge_jump") and (is_charging or is_on_floor())
+	var tip_on_floor := _is_pogo_tip_on_floor()
+	var wants_charge = Input.is_action_pressed("charge_jump") and (is_charging or tip_on_floor)
 
 	# 1. Gravity
 	if not is_on_floor():
 		velocity.y += gravity * delta
 
-	# 2. Automatic small hop
-	if is_on_floor() and velocity.y >= 0 and not wants_charge:
+	# 2. Automatic small hop (alleen als de punt van de pogostick op de vloer staat)
+	if tip_on_floor and velocity.y >= 0 and not wants_charge:
 		if just_released_charge:
 			just_released_charge = false
 		elif direction != 0:
@@ -357,6 +459,7 @@ func _physics_process(delta):
 	squash = move_toward(squash, 0.0, 3.0 * delta)
 	tuck = move_toward(tuck, 1.0 if is_big_jump else 0.0, 6.0 * delta)
 
+	_update_terrain_collision()
 	move_and_slide()
 
 	var on_floor_now = is_on_floor()
@@ -367,6 +470,7 @@ func _physics_process(delta):
 	var pivot_target = 0.0 if (on_floor_now or is_charging) else 1.0
 	pivot_blend = move_toward(pivot_blend, pivot_target, 10.0 * delta)
 
+	_update_all_collisions()
 	check_trap_collision()
 	queue_redraw()
 
@@ -393,7 +497,9 @@ func _launched_physics(delta: float) -> void:
 	angle += sign(velocity.x) * 15.0 * delta
 	pivot_blend = 1.0
 	tuck = 1.0
+	_update_terrain_collision()
 	move_and_slide()
+	_update_all_collisions()
 
 	if is_on_wall():
 		die(get_wall_normal())
@@ -448,6 +554,134 @@ func _on_land() -> void:
 		visual_stretch = 0.6
 
 
+func _get_pose_data() -> Dictionary:
+	var S := draw_scale
+	var charge_ratio := 0.0
+	if is_charging:
+		charge_ratio = inverse_lerp(min_jump_force, max_jump_force, current_jump_charge)
+
+	var comp := clampf(charge_ratio * 12.0 + visual_stretch * 6.0, -4.0, 12.0)
+	var stretch_air := 0.0
+	if not is_on_floor() and velocity.y < 0:
+		stretch_air = clampf(absf(velocity.y) / absf(max_jump_force), 0.0, 1.0) * 8.0
+
+	var dir := 1.0 if is_facing_right else -1.0
+	var feet := Vector2(0, feet_y)
+	var pivot := Vector2(0, -36.0 * pivot_blend * S)
+	var origin := feet + pivot - pivot.rotated(angle)
+	var scl := Vector2(dir * S * (1.0 + squash), S * (1.0 - squash))
+
+	var spring_bot := Vector2(0, -16 - stretch_air)
+	var spring_top := Vector2(0, -40 + comp - stretch_air)
+	var handle := Vector2(0, spring_top.y - 7)
+	var footrest := Vector2(0, spring_bot.y - 2)
+
+	var lean := 0.35 + charge_ratio * 0.3
+	var crouch := clampf(comp * 0.9 + tuck * 4.0, -3.0, 11.0)
+
+	var foot := footrest + Vector2(0, -1)
+	var hip := foot + Vector2(-9, -21 + crouch)
+	var torso_dir := Vector2(sin(lean), -cos(lean))
+	var shoulder := hip + torso_dir * 17.0
+	var head := shoulder + torso_dir * 9.5
+	var hand := handle
+
+	var knee := _ik(hip, foot, 13.0, 13.0, -1.0)
+	var elbow := _ik(shoulder, hand, 11.0, 11.0, 1.0)
+
+	return {
+		"S": S,
+		"origin": origin,
+		"scl": scl,
+		"spring_bot": spring_bot,
+		"spring_top": spring_top,
+		"handle": handle,
+		"footrest": footrest,
+		"foot": foot,
+		"hip": hip,
+		"shoulder": shoulder,
+		"head": head,
+		"hand": hand,
+		"knee": knee,
+		"elbow": elbow,
+	}
+
+
+func _update_terrain_collision() -> void:
+	if not is_instance_valid(_terrain_shape) or _terrain_capsule == null:
+		return
+	var S := draw_scale
+	var feet := Vector2(0, feet_y)
+	var pivot := Vector2(0, -36.0 * pivot_blend * S)
+	var origin := feet + pivot - pivot.rotated(angle)
+
+	# Smalle, gladde capsule van onderkant rubberdop (0) tot bovenkant helm (-71.4 * S)
+	var r := 3.2 * S
+	var total_h := 71.4 * S
+	_terrain_capsule.radius = r
+	_terrain_capsule.height = maxf(total_h, r * 2.0)
+	_terrain_shape.position = origin + Vector2(0, -total_h * 0.5).rotated(angle)
+	_terrain_shape.rotation = angle
+
+
+func _set_capsule_segment(idx: int, p1: Vector2, p2: Vector2, radius: float, origin: Vector2, rot: float, scl: Vector2) -> void:
+	if idx >= _hitbox_shapes.size():
+		return
+	var a := origin + (p1 * scl).rotated(rot)
+	var b := origin + (p2 * scl).rotated(rot)
+	var diff := b - a
+	var dist := diff.length()
+	var cs := _hitbox_shapes[idx]
+	var cap := _hitbox_capsules[idx]
+	cs.position = (a + b) * 0.5
+	cs.rotation = (diff.angle() + PI * 0.5) if dist > 0.001 else rot
+	cap.radius = radius
+	cap.height = dist + radius * 2.0
+
+
+func _update_part_hitboxes() -> void:
+	if _hitbox_shapes.size() < HITBOX_PART_COUNT:
+		return
+	var p := _get_pose_data()
+	var S: float = p.S
+	var o: Vector2 = p.origin
+	var scl: Vector2 = p.scl
+
+	# 0: Rubberen dop onderaan
+	_set_capsule_segment(0, Vector2(0, -3.5), Vector2(0, -0.5), 3.4 * S, o, angle, scl)
+	# 1: Onderste metalen stang
+	_set_capsule_segment(1, Vector2(0, -4), p.spring_bot, 1.6 * S, o, angle, scl)
+	# 2: Rode veer-behuizing
+	_set_capsule_segment(2, p.spring_bot, p.spring_top, 3.8 * S, o, angle, scl)
+	# 3: Bovenste metalen stang
+	_set_capsule_segment(3, p.spring_top, p.handle, 1.6 * S, o, angle, scl)
+	# 4: Stuur
+	_set_capsule_segment(4, p.handle + Vector2(-7, 0), p.handle + Vector2(6, 0), 1.8 * S, o, angle, scl)
+	# 5: Voetsteun
+	_set_capsule_segment(5, p.footrest + Vector2(-6, 0), p.footrest + Vector2(6, 0), 1.6 * S, o, angle, scl)
+	# 6: Romp
+	_set_capsule_segment(6, p.shoulder, p.hip, 2.25 * S, o, angle, scl)
+	# 7: Bovenbeen
+	_set_capsule_segment(7, p.hip, p.knee, 2.25 * S, o, angle, scl)
+	# 8: Onderbeen
+	_set_capsule_segment(8, p.knee, p.foot, 2.25 * S, o, angle, scl)
+	# 9: Bovenarm
+	_set_capsule_segment(9, p.shoulder, p.elbow, 2.25 * S, o, angle, scl)
+	# 10: Onderarm
+	_set_capsule_segment(10, p.elbow, p.hand, 2.25 * S, o, angle, scl)
+	# 11: Hoofd
+	_set_capsule_segment(11, p.head, p.head, 6.0 * S, o, angle, scl)
+	# 12: Gele helm-koepel
+	_set_capsule_segment(12, p.head + Vector2(-2.0, -3.2), p.head + Vector2(2.0, -3.2), 4.6 * S, o, angle, scl)
+	# 13: Gele helmklep
+	_set_capsule_segment(13, p.head + Vector2(-8, 0.5), p.head + Vector2(11, 0.5), 1.4 * S, o, angle, scl)
+
+
+func _update_all_collisions() -> void:
+	_update_terrain_collision()
+	_update_part_hitboxes()
+
+
 func _draw():
 	for crack in active_cracks:
 		var alpha = clamp(crack.life, 0.0, 1.0)
@@ -458,37 +692,20 @@ func _draw():
 	if is_dead:
 		return
 
-	var S = draw_scale
+	var p := _get_pose_data()
+	var S: float = p.S
 	var col_black = Color(0.05, 0.05, 0.05)
 	var col_metal = Color(0.72, 0.72, 0.78)
 	var col_dark = Color(0.25, 0.05, 0.05)
 	var col_spring = Color(0.85, 0.15, 0.15)
 	var col_helmet = Color(1.0, 0.85, 0.0)
 
-	var charge_ratio = 0.0
-	if is_charging:
-		charge_ratio = inverse_lerp(min_jump_force, max_jump_force, current_jump_charge)
+	draw_set_transform(p.origin, angle, p.scl)
 
-	var comp = clamp(charge_ratio * 12.0 + visual_stretch * 6.0, -4.0, 12.0)
-	var stretch_air = 0.0
-	if not is_on_floor() and velocity.y < 0:
-		stretch_air = clamp(abs(velocity.y) / abs(max_jump_force), 0.0, 1.0) * 8.0
-
-	var dir = 1.0 if is_facing_right else -1.0
-	var feet = Vector2(0, feet_y)
-	var pivot = Vector2(0, -36.0 * pivot_blend * S)
-	var origin = feet + pivot - pivot.rotated(angle)
-
-	draw_set_transform(
-		origin,
-		angle,
-		Vector2(dir * S * (1.0 + squash), S * (1.0 - squash))
-	)
-
-	var spring_bot = Vector2(0, -16 - stretch_air)
-	var spring_top = Vector2(0, -40 + comp - stretch_air)
-	var handle = Vector2(0, spring_top.y - 7)
-	var footrest = Vector2(0, spring_bot.y - 2)
+	var spring_bot: Vector2 = p.spring_bot
+	var spring_top: Vector2 = p.spring_top
+	var handle: Vector2 = p.handle
+	var footrest: Vector2 = p.footrest
 
 	draw_line(Vector2(0, -4), spring_bot, col_metal, 3.0)
 	draw_rect(Rect2(-3.5, -4, 7, 4), col_black)
@@ -508,26 +725,13 @@ func _draw():
 	draw_circle(handle + Vector2(6, 0), 1.8, col_black)
 	draw_line(footrest + Vector2(-6, 0), footrest + Vector2(6, 0), col_metal, 3.0)
 
-	var lean = 0.35 + charge_ratio * 0.3
-	var crouch = clamp(comp * 0.9 + tuck * 4.0, -3.0, 11.0)
-
-	var foot = footrest + Vector2(0, -1)
-	var hip = foot + Vector2(-9, -21 + crouch)
-	var torso_dir = Vector2(sin(lean), -cos(lean))
-	var shoulder = hip + torso_dir * 17.0
-	var head = shoulder + torso_dir * 9.5
-	var hand = handle + Vector2(0, 0)
-
-	var knee = _ik(hip, foot, 13.0, 13.0, -1.0)
-	var elbow = _ik(shoulder, hand, 11.0, 11.0, 1.0)
-
 	var t = 4.5
 	var limbs = [
-		[shoulder, hip],
-		[hip, knee],
-		[knee, foot],
-		[shoulder, elbow],
-		[elbow, hand],
+		[p.shoulder, p.hip],
+		[p.hip, p.knee],
+		[p.knee, p.foot],
+		[p.shoulder, p.elbow],
+		[p.elbow, p.hand],
 	]
 
 	for l in limbs:
@@ -535,6 +739,7 @@ func _draw():
 		draw_circle(l[0], t / 2.0, col_black)
 		draw_circle(l[1], t / 2.0, col_black)
 
+	var head: Vector2 = p.head
 	draw_circle(head, 6.0, col_black)
 
 	var pts = PackedVector2Array()
@@ -546,11 +751,23 @@ func _draw():
 	draw_line(head + Vector2(-8, 0.5), head + Vector2(11, 0.5), col_helmet, 2.5)
 
 	if Engine.is_editor_hint() and show_collision_guide:
+		for i in range(_hitbox_shapes.size()):
+			var cs := _hitbox_shapes[i]
+			var cap := _hitbox_capsules[i]
+			_draw_capsule_outline(cs.position, cs.rotation, cap.radius, cap.height, Color(0, 1, 0, 0.85))
+		if is_instance_valid(_terrain_shape) and _terrain_capsule != null:
+			_draw_capsule_outline(_terrain_shape.position, _terrain_shape.rotation, _terrain_capsule.radius, _terrain_capsule.height, Color(0.2, 0.9, 1.0, 0.7))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		var r = Rect2(-10.0 * S, feet_y - 74.0 * S, 20.0 * S, 74.0 * S)
-		draw_rect(r, Color(0, 1, 0, 0.12), true)
-		draw_rect(r, Color(0, 1, 0, 0.9), false, 2.0)
 		draw_line(Vector2(-14.0 * S, feet_y), Vector2(14.0 * S, feet_y), Color(1, 0.3, 0.3, 0.9), 2.0)
+
+
+func _draw_capsule_outline(pos: Vector2, rot: float, radius: float, height: float, color: Color) -> void:
+	draw_set_transform(pos, rot, Vector2.ONE)
+	var half_h := maxf(0.0, height * 0.5 - radius)
+	draw_arc(Vector2(0, -half_h), radius, PI, TAU, 16, color, 2.0)
+	draw_arc(Vector2(0, half_h), radius, 0.0, PI, 16, color, 2.0)
+	draw_line(Vector2(-radius, -half_h), Vector2(-radius, half_h), color, 2.0)
+	draw_line(Vector2(radius, -half_h), Vector2(radius, half_h), color, 2.0)
 
 
 func _ik(root: Vector2, target: Vector2, a: float, b: float, bend: float) -> Vector2:
@@ -638,6 +855,8 @@ func respawn() -> void:
 	visual_stretch = 0.0
 	squash = 0.0
 	charge_changed.emit(0.0)
+	_update_all_collisions()
+	reset_physics_interpolation()
 
 	if has_node("DeathEffect"):
 		$DeathEffect.hide_effect()

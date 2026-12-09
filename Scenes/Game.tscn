@@ -22,10 +22,6 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_rbgxu"]
 size = Vector2(421, 23)
 
-[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_4kscp"]
-radius = 48.0
-height = 189.33334
-
 [node name="Game" type="Node2D" unique_id=1397552547]
 script = ExtResource("1_gen")
 
@@ -61,10 +57,6 @@ death_sounds = Array[AudioStream]([ExtResource("10_5pcch"), ExtResource("6_e63ni
 spin_acceleration = 12.0
 max_spin_speed = 5.0
 camera_node = NodePath("../Camera2D")
-
-[node name="PlayerCollision" type="CollisionShape2D" parent="Player" unique_id=1324741152]
-position = Vector2(-4, -38.666668)
-shape = SubResource("CapsuleShape2D_4kscp")
 
 [node name="JumpChargeBar" type="TextureProgressBar" parent="Player" unique_id=2072709324]
 z_index = 2
