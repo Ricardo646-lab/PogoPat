@@ -5,8 +5,8 @@ const STARS = [[0, 0], [9, 18], [9, 18], [12, 24], [13, 26], [12, 24], [15, 30],
 
 const LEVELS = [
 	"",
-	"START(vlak) · OP(1,3) · OP(1,3) · OP(2,4) · FINISH(piek)",
-	"START(kort) · OP(3,4) · OP(5,3) · AF(3,4) · AF(2,3) · FINISH(dal)",
+	"START(vlak) · OP(4,3) · OP(4,4) · FINISH(dal)",
+	"START(kort) · OP(0,3) · KUIL(3,3) · AF(1,3) · FINISH(vlak)",
 	"START(vlak) · KUIL(3,1) · HEUVEL(+1,-1) · KUIL(4,2) · OP(2,3) · KUIL-OP(5,-2) · FINISH(plateau)",
 	"START(kort) · ZAAG(3,normaal,0,klein) · OP(2,6) · KUIL(3,2) · ZAAG(2,normaal,0,normaal) · HEUVEL(+1) · FINISH(piek)",
 	"START(klif) · AF(3,4) · VZAAG(4,normaal,0) · KUIL(4,1) · VZAAG(3,snel,0) · OP(3,3) · OP(2,3) · FINISH(plateau)",

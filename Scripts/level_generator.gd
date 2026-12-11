@@ -683,13 +683,14 @@ func _mirror(rows: Array) -> Array:
 # richel, pilaar) langs de route. Nooit op spikes; liefst niet bij een zaag of sloopkogel.
 func _plaats_sterren() -> void:
 	# Korte levels: sterren mogen dichter bij elkaar
-	var afstand = clampi(floori((finish_col - spawn_col) / 4.0), 2, STER_AFSTAND)
+	var afstand = clampi(floori((finish_col - spawn_col) / 5.0), 2, STER_AFSTAND)
+	var rand_marge = mini(afstand, 2)
 	var veilig = []    # [kolom, rij] van de tegel waar je op staat
 	var riskant = []
 	for cell in tilemap.get_used_cells() + platform_plekken:
 		var c = cell.x
 		var r = cell.y
-		if c < spawn_col + afstand or c > finish_col - afstand:
+		if c < spawn_col + rand_marge or c > finish_col - rand_marge:
 			continue
 		if tilemap.get_cell_source_id(cell) != -1 and tilemap.get_cell_atlas_coords(cell) == SPIKE_UP:
 			continue
@@ -706,18 +707,23 @@ func _plaats_sterren() -> void:
 	var gekozen = []
 	for p in STER_PLEKKEN:
 		var doel = spawn_col + (finish_col - spawn_col) * p
-		for lijst in [veilig, riskant]:
-			var beste = null
-			for cell in lijst:
-				var te_dichtbij = gekozen.any(func(g): return abs(g.x - cell.x) < afstand)
-				if te_dichtbij:
-					continue
-				# Dichtst bij het doel; bij gelijke kolom de hoogste vloer (de route in torens)
-				if beste == null or abs(cell.x - doel) < abs(beste.x - doel) \
-						or (cell.x == beste.x and cell.y < beste.y):
-					beste = cell
-			if beste != null:
-				gekozen.append(beste)
+		var geplaatst := false
+		for min_dist in [afstand, 2, 1]:
+			for lijst in [veilig, riskant]:
+				var beste = null
+				for cell in lijst:
+					var te_dichtbij = gekozen.any(func(g): return abs(g.x - cell.x) < min_dist)
+					if te_dichtbij:
+						continue
+					# Dichtst bij het doel; bij gelijke kolom de hoogste vloer (de route in torens)
+					if beste == null or abs(cell.x - doel) < abs(beste.x - doel) \
+							or (cell.x == beste.x and cell.y < beste.y):
+						beste = cell
+				if beste != null:
+					gekozen.append(beste)
+					geplaatst = true
+					break
+			if geplaatst:
 				break
 	if gekozen.size() < 3:
 		push_warning("Level %d: maar %d sterren geplaatst" % [level, gekozen.size()])
