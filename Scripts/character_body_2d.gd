@@ -82,6 +82,11 @@ var active_cracks: Array = []
 		feet_y = v
 		_update_all_collisions()
 		queue_redraw()
+@export_range(0.5, 1.0, 0.05) var hitbox_forgiveness: float = 0.78:
+	set(v):
+		hitbox_forgiveness = v
+		_update_all_collisions()
+		queue_redraw()
 @export var show_collision_guide: bool = true:
 	set(v):
 		show_collision_guide = v
@@ -615,9 +620,9 @@ func _update_terrain_collision() -> void:
 	var pivot := Vector2(0, -36.0 * pivot_blend * S)
 	var origin := feet + pivot - pivot.rotated(angle)
 
-	# Smalle, gladde capsule van onderkant rubberdop (0) tot bovenkant helm (-71.4 * S)
-	var r := 3.2 * S
-	var total_h := 71.4 * S
+	# Smalle, gladde capsule ruim binnen het silhouet (voorkomt schamp-hits op randen)
+	var r := 2.4 * S * hitbox_forgiveness
+	var total_h := 68.0 * S
 	_terrain_capsule.radius = r
 	_terrain_capsule.height = maxf(total_h, r * 2.0)
 	_terrain_shape.position = origin + Vector2(0, -total_h * 0.5).rotated(angle)
@@ -644,37 +649,38 @@ func _update_part_hitboxes() -> void:
 		return
 	var p := _get_pose_data()
 	var S: float = p.S
+	var f := hitbox_forgiveness
 	var o: Vector2 = p.origin
 	var scl: Vector2 = p.scl
 
 	# 0: Rubberen dop onderaan
-	_set_capsule_segment(0, Vector2(0, -3.5), Vector2(0, -0.5), 3.4 * S, o, angle, scl)
+	_set_capsule_segment(0, Vector2(0, -3.5), Vector2(0, -0.5), 3.1 * S * f, o, angle, scl)
 	# 1: Onderste metalen stang
-	_set_capsule_segment(1, Vector2(0, -4), p.spring_bot, 1.6 * S, o, angle, scl)
+	_set_capsule_segment(1, Vector2(0, -4), p.spring_bot, 1.5 * S * f, o, angle, scl)
 	# 2: Rode veer-behuizing
-	_set_capsule_segment(2, p.spring_bot, p.spring_top, 3.8 * S, o, angle, scl)
+	_set_capsule_segment(2, p.spring_bot, p.spring_top, 3.4 * S * f, o, angle, scl)
 	# 3: Bovenste metalen stang
-	_set_capsule_segment(3, p.spring_top, p.handle, 1.6 * S, o, angle, scl)
-	# 4: Stuur
-	_set_capsule_segment(4, p.handle + Vector2(-7, 0), p.handle + Vector2(6, 0), 1.8 * S, o, angle, scl)
-	# 5: Voetsteun
-	_set_capsule_segment(5, p.footrest + Vector2(-6, 0), p.footrest + Vector2(6, 0), 1.6 * S, o, angle, scl)
+	_set_capsule_segment(3, p.spring_top, p.handle, 1.5 * S * f, o, angle, scl)
+	# 4: Stuur (uiteinden iets ingekort zodat schampen niet direct doodt)
+	_set_capsule_segment(4, p.handle + Vector2(-5.5, 0), p.handle + Vector2(5.0, 0), 1.5 * S * f, o, angle, scl)
+	# 5: Voetsteun (uiteinden iets ingekort)
+	_set_capsule_segment(5, p.footrest + Vector2(-4.5, 0), p.footrest + Vector2(4.5, 0), 1.4 * S * f, o, angle, scl)
 	# 6: Romp
-	_set_capsule_segment(6, p.shoulder, p.hip, 2.25 * S, o, angle, scl)
+	_set_capsule_segment(6, p.shoulder, p.hip, 2.2 * S * f, o, angle, scl)
 	# 7: Bovenbeen
-	_set_capsule_segment(7, p.hip, p.knee, 2.25 * S, o, angle, scl)
+	_set_capsule_segment(7, p.hip, p.knee, 2.1 * S * f, o, angle, scl)
 	# 8: Onderbeen
-	_set_capsule_segment(8, p.knee, p.foot, 2.25 * S, o, angle, scl)
+	_set_capsule_segment(8, p.knee, p.foot, 2.1 * S * f, o, angle, scl)
 	# 9: Bovenarm
-	_set_capsule_segment(9, p.shoulder, p.elbow, 2.25 * S, o, angle, scl)
+	_set_capsule_segment(9, p.shoulder, p.elbow, 2.0 * S * f, o, angle, scl)
 	# 10: Onderarm
-	_set_capsule_segment(10, p.elbow, p.hand, 2.25 * S, o, angle, scl)
+	_set_capsule_segment(10, p.elbow, p.hand, 2.0 * S * f, o, angle, scl)
 	# 11: Hoofd
-	_set_capsule_segment(11, p.head, p.head, 6.0 * S, o, angle, scl)
+	_set_capsule_segment(11, p.head, p.head, 5.6 * S * f, o, angle, scl)
 	# 12: Gele helm-koepel
-	_set_capsule_segment(12, p.head + Vector2(-2.0, -3.2), p.head + Vector2(2.0, -3.2), 4.6 * S, o, angle, scl)
-	# 13: Gele helmklep
-	_set_capsule_segment(13, p.head + Vector2(-8, 0.5), p.head + Vector2(11, 0.5), 1.4 * S, o, angle, scl)
+	_set_capsule_segment(12, p.head + Vector2(-2.0, -3.0), p.head + Vector2(2.0, -3.0), 4.3 * S * f, o, angle, scl)
+	# 13: Gele helmklep (voorste puntje vergevend ingekort)
+	_set_capsule_segment(13, p.head + Vector2(-5.5, 0.5), p.head + Vector2(7.5, 0.5), 1.1 * S * f, o, angle, scl)
 
 
 func _update_all_collisions() -> void:
