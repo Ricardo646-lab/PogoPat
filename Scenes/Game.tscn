@@ -104,6 +104,7 @@ script = ExtResource("7_dl4b5")
 [node name="MaxJumpParticles" type="Node2D" parent="Player" unique_id=668312576]
 position = Vector2(0, 54.666668)
 script = ExtResource("14_tfod6")
+enabled = true
 
 [node name="MaxJumpBurst" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=2110710184]
 emitting = false

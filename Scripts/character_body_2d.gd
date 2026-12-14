@@ -205,6 +205,17 @@ func _spawn_pogo_cloud(burst_config: Dictionary) -> void:
 	var feet_pos := global_position + Vector2(0, feet_y)
 	get_node("/root/Spark").call("burst", feet_pos, burst_config)
 
+func _get_pogo_tip_local() -> Vector2:
+	var feet = Vector2(0, feet_y)
+	var pivot = Vector2(0, -36.0 * pivot_blend * draw_scale)
+	return feet + pivot - pivot.rotated(angle)
+
+
+func _update_max_jump_particles_transform() -> void:
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.position = _get_pogo_tip_local()
+		$MaxJumpParticles.rotation = angle
+
 
 func _physics_process(delta):
 	if has_started and not is_dead:
@@ -354,7 +365,8 @@ func _physics_process(delta):
 
 		_play_sound("pogostick_sound")
 
-		if jump_ratio >= 0.99 and has_node("MaxJumpParticles"): 
+		if jump_ratio >= 0.99 and has_node("MaxJumpParticles"):
+			_update_max_jump_particles_transform() 
 			$MaxJumpParticles.trigger()
 
 	visual_stretch = move_toward(visual_stretch, 0.0, 8.0 * delta)
@@ -373,6 +385,7 @@ func _physics_process(delta):
 
 	var pivot_target = 0.0 if (on_floor_now or is_charging) else 1.0
 	pivot_blend = move_toward(pivot_blend, pivot_target, 10.0 * delta)
+	_update_max_jump_particles_transform()
 
 	check_trap_collision()
 	queue_redraw()
@@ -599,13 +612,13 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	if is_dead or level_finished:
 		return
 
-	if has_node("MaxJumpParticles"):
-		$MaxJumpParticles.stop()
-
 	is_dead = true
 	is_charging = false
 	is_big_jump = false
 	is_launched = false
+	
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
 	PokiEvents.player_died()
 
 	_stop_sound("charge_sound")
@@ -639,9 +652,6 @@ func respawn() -> void:
 	if has_node("/root/PokiSDK"):
 		get_node("/root/PokiSDK").call("gameplayStop")
 
-	if has_node("MaxJumpParticles"):
-		$MaxJumpParticles.stop()
-
 	global_position = spawn_position
 	velocity = Vector2.ZERO
 	is_charging = false
@@ -656,6 +666,10 @@ func respawn() -> void:
 	visual_stretch = 0.0
 	squash = 0.0
 	charge_changed.emit(0.0)
+	_update_max_jump_particles_transform()
+
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
 
 	if has_node("DeathEffect"):
 		$DeathEffect.hide_effect()
@@ -669,9 +683,6 @@ func _on_finish_button_body_entered(body: Node2D) -> void:
 	if body != self and not body is CharacterBody2D or level_finished:
 		return
 
-	if has_node("MaxJumpParticles"):
-		$MaxJumpParticles.stop()
-
 	level_finished = true
 	_play_sound("victory_sound")
 
@@ -680,6 +691,9 @@ func _on_finish_button_body_entered(body: Node2D) -> void:
 	is_charging = false
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
+
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
 
 	if has_node("/root/PokiSDK"):
 		get_node("/root/PokiSDK").call("gameplayStop")
