@@ -41,7 +41,7 @@ _data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1460675), 0.0, 0.0, 0, 0]
 point_count = 2
 
 [sub_resource type="Gradient" id="Gradient_iau11"]
-colors = PackedColorArray(1, 1, 1, 0.9019608, 1, 1, 1, 0)
+colors = PackedColorArray(1, 1, 1, 0.9411765, 1, 0.8352941, 0.30980393, 1)
 
 [sub_resource type="Gradient" id="Gradient_o4ewx"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
@@ -145,17 +145,18 @@ color_ramp = SubResource("Gradient_dmjao")
 
 [node name="MaxJumpTrail" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=512126524]
 emitting = false
-amount = 24
+amount = 36
 texture = ExtResource("14_8r6kd")
-lifetime = 0.4
+lifetime = 0.35000000000000003
 direction = Vector2(0, 1)
 spread = 25.0
 gravity = Vector2(0, -20)
 initial_velocity_min = 10.0
 initial_velocity_max = 30.0
-scale_amount_min = 0.4
-scale_amount_max = 0.75
+scale_amount_min = 0.55
+scale_amount_max = 0.9
 scale_amount_curve = SubResource("Curve_dmjao")
+color = Color(1, 0.8352941, 0.30980393, 1)
 color_ramp = SubResource("Gradient_iau11")
 
 [node name="MaxJumpSparks" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=1354840815]
