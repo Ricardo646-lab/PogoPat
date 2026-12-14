@@ -14,6 +14,7 @@
 [ext_resource type="AudioStream" uid="uid://ck2nb7wtspqrk" path="res://Wav Sounds/snapping-stick5.wav" id="9_81bqa"]
 [ext_resource type="Texture2D" uid="uid://dx6k7nv3ckkly" path="res://Sprites/Sky.jpg" id="9_p6pjf"]
 [ext_resource type="AudioStream" uid="uid://dsm31ajqsoae8" path="res://Wav Sounds/snapping-stick1.wav" id="10_5pcch"]
+[ext_resource type="Texture2D" uid="uid://dkjev1x51rxie" path="res://Particles/soft_circle.tres" id="14_8r6kd"]
 [ext_resource type="Script" uid="uid://bh20rythjx2i4" path="res://Scripts/stars_ui.gd" id="16_ktnig"]
 [ext_resource type="Script" uid="uid://wcd4rgj7pjuv" path="res://Scripts/settings_button.gd" id="16_ms3ee"]
 [ext_resource type="Script" uid="uid://b5w7ehjn2yg75" path="res://Scripts/jump_hint.gd" id="18_8r6kd"]
@@ -25,6 +26,13 @@ size = Vector2(421, 23)
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_4kscp"]
 radius = 48.0
 height = 189.33334
+
+[sub_resource type="Curve" id="Curve_o4ewx"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1460675), -0.8539325, 0.0, 1, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_dmjao"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
 
 [node name="Game" type="Node2D" unique_id=1397552547]
 script = ExtResource("1_gen")
@@ -81,6 +89,29 @@ max_shake = 4.0
 [node name="DeathEffect" type="Node2D" parent="Player" unique_id=1208535131]
 z_index = 2
 script = ExtResource("7_dl4b5")
+
+[node name="MaxJumpParticles" type="Node2D" parent="Player" unique_id=668312576]
+position = Vector2(0, 54.666668)
+
+[node name="MaxJumpBurst" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=2110710184]
+emitting = false
+amount = 10
+texture = ExtResource("14_8r6kd")
+lifetime = 0.35000000000000003
+one_shot = true
+explosiveness = 0.95
+emission_shape = 3
+emission_rect_extents = Vector2(14, 2)
+direction = Vector2(0, -1)
+spread = 75.0
+gravity = Vector2(0, -40)
+initial_velocity_min = 50.0
+initial_velocity_max = 110.0
+damping_min = 80.0
+damping_max = 120.0
+scale_amount_min = 0.6
+scale_amount_curve = SubResource("Curve_o4ewx")
+color_ramp = SubResource("Gradient_dmjao")
 
 [node name="SkyBackgroundLayer" type="CanvasLayer" parent="." unique_id=747764572]
 layer = -10
