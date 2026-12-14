@@ -34,6 +34,13 @@ point_count = 2
 [sub_resource type="Gradient" id="Gradient_dmjao"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
 
+[sub_resource type="Curve" id="Curve_dmjao"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1460675), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_iau11"]
+colors = PackedColorArray(1, 1, 1, 0.9019608, 1, 1, 1, 0)
+
 [node name="Game" type="Node2D" unique_id=1397552547]
 script = ExtResource("1_gen")
 
@@ -112,6 +119,21 @@ damping_max = 120.0
 scale_amount_min = 0.6
 scale_amount_curve = SubResource("Curve_o4ewx")
 color_ramp = SubResource("Gradient_dmjao")
+
+[node name="MaxJumpTrail" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=512126524]
+emitting = false
+amount = 24
+texture = ExtResource("14_8r6kd")
+lifetime = 0.4
+direction = Vector2(0, 1)
+spread = 25.0
+gravity = Vector2(0, -20)
+initial_velocity_min = 10.0
+initial_velocity_max = 30.0
+scale_amount_min = 0.4
+scale_amount_max = 0.75
+scale_amount_curve = SubResource("Curve_dmjao")
+color_ramp = SubResource("Gradient_iau11")
 
 [node name="SkyBackgroundLayer" type="CanvasLayer" parent="." unique_id=747764572]
 layer = -10
