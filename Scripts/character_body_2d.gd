@@ -318,6 +318,7 @@ func _physics_process(delta):
 		_stop_sound("charge_sound")
 		_stop_sound("charge_loop_sound")
 
+		var jump_ratio = inverse_lerp(min_jump_force, max_jump_force, current_jump_charge)
 		velocity = Vector2(0, current_jump_charge).rotated(angle)
 		is_charging = false
 		current_jump_charge = 0.0
@@ -353,11 +354,17 @@ func _physics_process(delta):
 
 		_play_sound("pogostick_sound")
 
+		if jump_ratio >= 0.99 and has_node("MaxJumpParticles"): 
+			$MaxJumpParticles.trigger()
+
 	visual_stretch = move_toward(visual_stretch, 0.0, 8.0 * delta)
 	squash = move_toward(squash, 0.0, 3.0 * delta)
 	tuck = move_toward(tuck, 1.0 if is_big_jump else 0.0, 6.0 * delta)
 
 	move_and_slide()
+
+	if has_node("MaxJumpParticles") and $MaxJumpParticles.is_active and velocity.y >= 0.0:
+		$MaxJumpParticles.stop_trail()
 
 	var on_floor_now = is_on_floor()
 	if on_floor_now and not was_on_floor:
@@ -375,6 +382,8 @@ func _physics_process(delta):
 func launch(launch_velocity: Vector2) -> void:
 	if is_dead or level_finished or is_launched:
 		return
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop_trail()
 	is_launched = true
 	launch_timer = 0.0
 	is_charging = false
@@ -446,6 +455,9 @@ func _on_land() -> void:
 			return
 		velocity.x *= 0.2
 		visual_stretch = 0.6
+	
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop_trail()
 
 
 func _draw():
@@ -587,6 +599,9 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	if is_dead or level_finished:
 		return
 
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
+
 	is_dead = true
 	is_charging = false
 	is_big_jump = false
@@ -624,6 +639,9 @@ func respawn() -> void:
 	if has_node("/root/PokiSDK"):
 		get_node("/root/PokiSDK").call("gameplayStop")
 
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
+
 	global_position = spawn_position
 	velocity = Vector2.ZERO
 	is_charging = false
@@ -650,6 +668,9 @@ func respawn() -> void:
 func _on_finish_button_body_entered(body: Node2D) -> void:
 	if body != self and not body is CharacterBody2D or level_finished:
 		return
+
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
 
 	level_finished = true
 	_play_sound("victory_sound")
