@@ -121,11 +121,10 @@ script = ExtResource("7_dl4b5")
 [node name="MaxJumpParticles" type="Node2D" parent="Player" unique_id=668312576]
 position = Vector2(0, 54.666668)
 script = ExtResource("14_tfod6")
-enabled = true
 
 [node name="MaxJumpBurst" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=2110710184]
 emitting = false
-amount = 10
+amount = 16
 texture = ExtResource("14_8r6kd")
 lifetime = 0.35000000000000003
 one_shot = true
@@ -135,10 +134,10 @@ emission_rect_extents = Vector2(14, 2)
 direction = Vector2(0, -1)
 spread = 75.0
 gravity = Vector2(0, -40)
-initial_velocity_min = 50.0
-initial_velocity_max = 110.0
-damping_min = 80.0
-damping_max = 120.0
+initial_velocity_min = 110.0
+initial_velocity_max = 190.0
+damping_min = 180.0
+damping_max = 240.0
 scale_amount_min = 0.6
 scale_amount_curve = SubResource("Curve_o4ewx")
 color_ramp = SubResource("Gradient_dmjao")
@@ -161,19 +160,20 @@ color_ramp = SubResource("Gradient_iau11")
 
 [node name="MaxJumpSparks" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=1354840815]
 emitting = false
-amount = 14
+amount = 22
 texture = ExtResource("14_8r6kd")
 lifetime = 0.35000000000000003
 emission_shape = 1
 emission_sphere_radius = 10.0
 direction = Vector2(0, 1)
-spread = 50.0
+spread = 75.0
 gravity = Vector2(0, 180)
-initial_velocity_min = 20.0
-initial_velocity_max = 70.0
-scale_amount_min = 0.15
-scale_amount_max = 0.3
-color = Color(1, 0.8352941, 0.30980393, 1)
+initial_velocity_min = 120.0
+initial_velocity_max = 240.0
+damping_max = 180.0
+scale_amount_min = 0.22
+scale_amount_max = 0.42
+color = Color(1, 0.92156863, 0.23137255, 1)
 color_ramp = SubResource("Gradient_o4ewx")
 
 [node name="MaxJumpFlash" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=1726401796]
