@@ -18,6 +18,7 @@
 [ext_resource type="Script" uid="uid://cwtthod3jmycd" path="res://Scripts/max_jump_particles.gd" id="14_tfod6"]
 [ext_resource type="Script" uid="uid://bh20rythjx2i4" path="res://Scripts/stars_ui.gd" id="16_ktnig"]
 [ext_resource type="Script" uid="uid://wcd4rgj7pjuv" path="res://Scripts/settings_button.gd" id="16_ms3ee"]
+[ext_resource type="Texture2D" uid="uid://buda7ods35l10" path="res://Particles/ray_streak.tres" id="16_rajel"]
 [ext_resource type="Script" uid="uid://b5w7ehjn2yg75" path="res://Scripts/jump_hint.gd" id="18_8r6kd"]
 [ext_resource type="PackedScene" uid="uid://c45j7ach0tm55" path="res://Scenes/VolumeWidget.tscn" id="18_x3xnh"]
 
@@ -53,6 +54,13 @@ metadata/_snap_count = 25
 
 [sub_resource type="Gradient" id="Gradient_h7iy3"]
 colors = PackedColorArray(1, 1, 1, 0.8627451, 1, 0.75686276, 0.02745098, 0)
+
+[sub_resource type="Curve" id="Curve_h7iy3"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.20224726), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_sqkrh"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
 
 [node name="Game" type="Node2D" unique_id=1397552547]
 script = ExtResource("1_gen")
@@ -180,6 +188,29 @@ scale_amount_max = 3.5
 scale_amount_curve = SubResource("Curve_1jfgl")
 color = Color(1, 0.75686276, 0.02745098, 1)
 color_ramp = SubResource("Gradient_h7iy3")
+
+[node name="MaxJumpRays" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=672498833]
+emitting = false
+amount = 14
+texture = ExtResource("16_rajel")
+lifetime = 0.22
+one_shot = true
+explosiveness = 0.98
+emission_shape = 1
+emission_sphere_radius = 10.0
+particle_flag_align_y = true
+direction = Vector2(0, -1)
+spread = 80.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 320.0
+initial_velocity_max = 520.0
+damping_min = 350.0
+damping_max = 450.0
+scale_amount_min = 0.8
+scale_amount_max = 1.4
+scale_amount_curve = SubResource("Curve_h7iy3")
+color = Color(1, 0.9607843, 0.6156863, 1)
+color_ramp = SubResource("Gradient_sqkrh")
 
 [node name="SkyBackgroundLayer" type="CanvasLayer" parent="." unique_id=747764572]
 layer = -10
