@@ -45,6 +45,15 @@ colors = PackedColorArray(1, 1, 1, 0.9019608, 1, 1, 1, 0)
 [sub_resource type="Gradient" id="Gradient_o4ewx"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
 
+[sub_resource type="Curve" id="Curve_1jfgl"]
+_limits = [0.0, 1.25, 0.0, 1.0]
+_data = [Vector2(0, 0.4044944), 0.0, 0.0, 0, 0, Vector2(0.25, 1), 0.0, 0.0, 0, 0, Vector2(1, 1.25), 0.0, 0.0, 0, 0]
+point_count = 3
+metadata/_snap_count = 25
+
+[sub_resource type="Gradient" id="Gradient_h7iy3"]
+colors = PackedColorArray(1, 1, 1, 0.8627451, 1, 0.75686276, 0.02745098, 0)
+
 [node name="Game" type="Node2D" unique_id=1397552547]
 script = ExtResource("1_gen")
 
@@ -157,6 +166,20 @@ scale_amount_min = 0.15
 scale_amount_max = 0.3
 color = Color(1, 0.8352941, 0.30980393, 1)
 color_ramp = SubResource("Gradient_o4ewx")
+
+[node name="MaxJumpFlash" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=1726401796]
+emitting = false
+amount = 1
+texture = ExtResource("14_8r6kd")
+lifetime = 0.16
+one_shot = true
+explosiveness = 1.0
+gravity = Vector2(0, 0)
+scale_amount_min = 3.5
+scale_amount_max = 3.5
+scale_amount_curve = SubResource("Curve_1jfgl")
+color = Color(1, 0.75686276, 0.02745098, 1)
+color_ramp = SubResource("Gradient_h7iy3")
 
 [node name="SkyBackgroundLayer" type="CanvasLayer" parent="." unique_id=747764572]
 layer = -10
