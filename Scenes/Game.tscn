@@ -62,6 +62,9 @@ point_count = 2
 [sub_resource type="Gradient" id="Gradient_sqkrh"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
 
+[sub_resource type="Gradient" id="Gradient_u2mux"]
+colors = PackedColorArray(1, 1, 1, 0.8627451, 1, 1, 1, 0)
+
 [node name="Game" type="Node2D" unique_id=1397552547]
 script = ExtResource("1_gen")
 
@@ -121,6 +124,7 @@ script = ExtResource("7_dl4b5")
 [node name="MaxJumpParticles" type="Node2D" parent="Player" unique_id=668312576]
 position = Vector2(0, 54.666668)
 script = ExtResource("14_tfod6")
+enabled = true
 
 [node name="MaxJumpBurst" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=2110710184]
 emitting = false
@@ -180,7 +184,7 @@ color_ramp = SubResource("Gradient_o4ewx")
 emitting = false
 amount = 1
 texture = ExtResource("14_8r6kd")
-lifetime = 0.16
+lifetime = 0.11
 one_shot = true
 explosiveness = 1.0
 gravity = Vector2(0, 0)
@@ -194,7 +198,7 @@ color_ramp = SubResource("Gradient_h7iy3")
 emitting = false
 amount = 14
 texture = ExtResource("16_rajel")
-lifetime = 0.22
+lifetime = 0.14
 one_shot = true
 explosiveness = 0.98
 emission_shape = 1
@@ -203,15 +207,32 @@ particle_flag_align_y = true
 direction = Vector2(0, -1)
 spread = 80.0
 gravity = Vector2(0, 0)
-initial_velocity_min = 320.0
-initial_velocity_max = 520.0
-damping_min = 350.0
-damping_max = 450.0
+initial_velocity_min = 550.0
+initial_velocity_max = 850.0
+damping_min = 600.0
+damping_max = 800.0
 scale_amount_min = 0.8
 scale_amount_max = 1.4
 scale_amount_curve = SubResource("Curve_h7iy3")
 color = Color(1, 0.9607843, 0.6156863, 1)
 color_ramp = SubResource("Gradient_sqkrh")
+
+[node name="MaxJumpSpeedLines" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=828482762]
+emitting = false
+amount = 18
+texture = ExtResource("16_rajel")
+lifetime = 0.14
+emission_shape = 3
+emission_rect_extents = Vector2(35, 10)
+particle_flag_align_y = true
+direction = Vector2(0, 1)
+spread = 4.0
+initial_velocity_min = 120.0
+initial_velocity_max = 240.0
+scale_amount_min = 0.9
+scale_amount_max = 1.5
+color = Color(1, 0.9607843, 0.6156863, 1)
+color_ramp = SubResource("Gradient_u2mux")
 
 [node name="SkyBackgroundLayer" type="CanvasLayer" parent="." unique_id=747764572]
 layer = -10
