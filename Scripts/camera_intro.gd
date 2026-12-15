@@ -2,8 +2,8 @@ extends Camera2D
 
 @export var player: Node2D
 @export var finish_target: Node2D
-@export var pan_speed: float = 0.8     # Duration (in seconds) to pan to the finish and back
-@export var hold_time: float = 0.6     # Time (in seconds) to hold camera focus on the finish
+@export var pan_speed: float = 0.6     # Duration (in seconds) to pan to the finish and back
+@export var hold_time: float = 0.1     # Time (in seconds) to hold camera focus on the finish
 
 var is_previewing: bool = false
 
