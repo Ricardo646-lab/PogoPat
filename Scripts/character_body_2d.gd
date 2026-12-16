@@ -59,18 +59,23 @@ var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 @export var landing_grip_time: float = 0.16
 @export var landing_edge_nudge_px: float = 14.0
 @export var hop_charge_grace_dist: float = 40.0
-@export var coyote_time: float = 0.12
+@export var release_ground_grace_dist: float = 32.0
+@export var coyote_time: float = 0.22
 @export var jump_buffer_time: float = 0.12
+@export var release_buffer_time: float = 0.16
 @export var ledge_pullup_max_height: float = 48.0
 
 # --- Flips, Air Lean & Ground Recovery ---
 @export_group("Flips & Landing")
 @export var aim_max_angle_deg: float = 38.0
+@export var aim_turn_speed: float = 26.0
 @export var air_max_lean_deg: float = 42.0
-@export var flip_hold_delay: float = 0.24
-@export var flip_spin_acceleration: float = 24.0
+@export var air_lean_speed: float = 18.0
+@export var flip_hold_delay: float = 0.3
+@export var flip_spin_acceleration: float = 30.0
 @export var max_flip_spin_speed: float = 7.2
-@export var spin_damping: float = 12.0
+@export var spin_damping: float = 18.0
+@export var air_upright_speed: float = 13.0
 @export var big_jump_air_control: float = 0.29
 @export var land_tolerance_deg: float = 58.0
 @export var bad_landing_kills: bool = false
@@ -117,6 +122,8 @@ var _air_hold_timer: float = 0.0
 var _air_hold_dir: float = 0.0
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
+var _charged_release_buffer_timer: float = 0.0
+var _buffered_jump_charge: float = 0.0
 var _charge_momentum_timer: float = 0.0
 var _landing_grip_timer: float = 0.0
 var _landing_grip_dir: float = 0.0
@@ -343,13 +350,22 @@ func _is_sound_playing(prop_name: String) -> bool:
 
 func begin_rit() -> void:
 	is_intro_playing = true
-	camera_node.pan_speed = 0.70
-	camera_node.play_finish_preview(_klaar_voor_start)
+	has_started = false
+	if camera_node:
+		camera_node.pan_speed = 0.70
+		camera_node.play_finish_preview(_klaar_voor_start)
+	else:
+		_klaar_voor_start()
 
 
 func _klaar_voor_start() -> void:
 	is_intro_playing = false
 	has_seen_intro = true
+
+
+func _start_gameplay() -> void:
+	if has_started:
+		return
 	has_started = true
 	if has_node("/root/PokiSDK"):
 		get_node("/root/PokiSDK").call("gameplayStart")
@@ -369,6 +385,15 @@ func _input(event):
 	var is_click = event is InputEventMouseButton and event.pressed
 	var is_touch = event is InputEventScreenTouch and event.pressed
 
+	if is_intro_playing and not is_dead and (is_key_press or is_click or is_touch):
+		if event is InputEventKey and event.keycode == KEY_ESCAPE:
+			return
+		if camera_node and camera_node.has_method("sla_over"):
+			camera_node.sla_over()
+		_klaar_voor_start()
+		_start_gameplay()
+		return
+
 	if not has_started and not is_dead and not is_intro_playing and (is_key_press or is_click or is_touch):
 		if event is InputEventKey and event.keycode == KEY_ESCAPE:
 			return
@@ -376,16 +401,11 @@ func _input(event):
 		if not has_seen_intro and camera_node and camera_node.has_method("play_finish_preview"):
 			is_intro_playing = true
 			camera_node.play_finish_preview(func():
-				has_seen_intro = true
-				has_started = true
-				is_intro_playing = false
-				if has_node("/root/PokiSDK"):
-					get_node("/root/PokiSDK").call("gameplayStart")
+				_klaar_voor_start()
+				_start_gameplay()
 			)
 		else:
-			has_started = true
-			if has_node("/root/PokiSDK"):
-				get_node("/root/PokiSDK").call("gameplayStart")
+			_start_gameplay()
 
 
 func pause_game():
@@ -450,7 +470,7 @@ func _vier_finish() -> void:
 		})
 
 
-# Alleen true als echt de punt van de pogostick op de grond staat (voorkomt zweven aan randen)
+# Alleen true als echt de punt van de pogostick op de grond staat (voorkomt zweven bij auto-hop)
 func _is_pogo_tip_on_floor() -> bool:
 	if not is_on_floor() or is_fallen:
 		return false
@@ -459,24 +479,32 @@ func _is_pogo_tip_on_floor() -> bool:
 	var tip_threshold_y: float = feet_y - 8.0 * draw_scale
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
-		if col.get_normal().y < -0.7:
+		if col.get_normal().y < -0.55:
 			var local_hit := to_local(col.get_position())
 			if local_hit.y >= tip_threshold_y:
 				return true
 	return false
 
 
-# Staat toe dat je ook tijdens een lage auto-hop of vlak na een randje direct een sprong kunt opladen
+# Chargen mag altijd (ook naast een edge of mid-jump), behalve als je op je rug ligt
 func _can_start_charge() -> bool:
-	if is_fallen or is_big_jump:
+	return not is_fallen
+
+
+# Forgiving grond-check bij het loslaten van een sprong:
+# - Staat op de grond (ook op hoeken/randjes waar is_on_floor() true is)
+# - Of binnen coyote_time na het verlaten van een rand
+# - Of heel vlak boven de vloer tijdens een lage loop-hop
+func _can_release_jump() -> bool:
+	if is_fallen:
 		return false
-	if _is_pogo_tip_on_floor() or _coyote_timer > 0.0:
+	if absf(wrapf(angle, -PI, PI)) > deg_to_rad(land_tolerance_deg + 8.0):
+		return false
+	if is_on_floor() or _coyote_timer > 0.0:
 		return true
-	if velocity.y > 260.0:
-		return false
-	if absf(wrapf(angle, -PI, PI)) > deg_to_rad(aim_max_angle_deg + 12.0):
-		return false
-	return test_move(global_transform, Vector2(0.0, hop_charge_grace_dist))
+	if not is_big_jump and release_ground_grace_dist > 0.0:
+		return test_move(global_transform, Vector2(0.0, release_ground_grace_dist))
+	return false
 
 
 # Hoek van de terreincapsule: op de grond beperkt zodat mikken je nooit van een muur wegduwt
@@ -651,6 +679,62 @@ func _try_pogo_ledge_pullup(direction: float) -> void:
 	})
 
 
+func _execute_charged_jump(charge_force: float) -> void:
+	var jump_ratio = inverse_lerp(min_jump_force, max_jump_force, charge_force)
+
+	var jump_vec := Vector2(0.0, charge_force).rotated(angle)
+	var same_dir_bonus: float = 0.0
+	if velocity.x != 0.0 and signf(velocity.x) == signf(jump_vec.x):
+		same_dir_bonus = velocity.x * jump_momentum_bonus
+	var launch_vx: float = clampf(jump_vec.x * 0.90 + same_dir_bonus, -max_air_horizontal_speed, max_air_horizontal_speed)
+
+	velocity = Vector2(launch_vx, jump_vec.y)
+	is_charging = false
+	just_released_charge = true
+	current_jump_charge = 0.0
+	_buffered_jump_charge = 0.0
+	_charged_release_buffer_timer = 0.0
+	charge_changed.emit(0.0)
+	visual_stretch = -0.4
+	squash = -0.2
+	draai_start = angle
+	is_big_jump = true
+	is_flipping = false
+	_air_hold_timer = 0.0
+	_air_hold_dir = 0.0
+	angular_vel = 0.0
+
+	active_cracks.append({
+		"world_pos": global_position + Vector2(0, feet_y),
+		"life": 1.5,
+		"segments": [
+			[Vector2(0, 0), Vector2(-16, 2)], [Vector2(-16, 2), Vector2(-28, 7)],
+			[Vector2(0, 0), Vector2(14, 3)], [Vector2(14, 3), Vector2(26, 6)],
+			[Vector2(-16, 2), Vector2(-22, 11)],
+			[Vector2(14, 3), Vector2(20, 10)]
+		]
+	})
+
+	_spawn_pogo_cloud({
+		"amount": 18,
+		"color": Color(1.0, 1.0, 1.0, 0.95),
+		"color2": Color(0.85, 0.85, 0.95, 0),
+		"speed": 180.0,
+		"lifetime": 0.45,
+		"size": 6.5,
+		"gravity": 220.0,
+		"damping": 4.0,
+		"spread": PI * 0.9,
+		"direction": PI / 2.0
+	})
+
+	_play_sound("pogostick_sound")
+
+	if jump_ratio >= 0.99 and has_node("MaxJumpParticles"):
+		_update_max_jump_particles_transform()
+		$MaxJumpParticles.trigger()
+
+
 func _update_landing_shadow() -> void:
 	_has_landing_shadow = false
 	if Engine.is_editor_hint() or is_dead or is_on_floor() or not show_landing_shadow:
@@ -674,10 +758,12 @@ func _update_landing_shadow() -> void:
 func _physics_process(delta):
 	if not Engine.is_editor_hint() and kleuren and not is_dead and not level_finished:
 		if is_intro_playing and (Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right") or Input.is_action_pressed("charge_jump")):
-			camera_node.sla_over()
+			if camera_node and camera_node.has_method("sla_over"):
+				camera_node.sla_over()
 			_klaar_voor_start()
+			_start_gameplay()
 		helm_tijd = maxf(0.0, helm_tijd - delta)
-		if is_intro_playing or (has_started and is_on_floor() and absf(velocity.x) < 1 and not is_charging):
+		if is_intro_playing or not has_started or (has_started and is_on_floor() and absf(velocity.x) < 1 and not is_charging):
 			rust_tijd += delta
 			queue_redraw()
 		else:
@@ -713,8 +799,15 @@ func _physics_process(delta):
 
 	if Input.is_action_just_pressed("charge_jump"):
 		_jump_buffer_timer = jump_buffer_time
+		_charged_release_buffer_timer = 0.0
+		_buffered_jump_charge = 0.0
 	else:
 		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+
+	if _charged_release_buffer_timer > 0.0:
+		_charged_release_buffer_timer = maxf(0.0, _charged_release_buffer_timer - delta)
+		if _charged_release_buffer_timer <= 0.0:
+			_buffered_jump_charge = 0.0
 
 	if not charge_pressed:
 		just_released_charge = false
@@ -734,21 +827,12 @@ func _physics_process(delta):
 		_fallen_physics(delta, direction, charge_pressed)
 		return
 
-	var tip_on_floor := _is_pogo_tip_on_floor()
-	if tip_on_floor:
+	if is_on_floor():
 		_coyote_timer = coyote_time
 	else:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
 
-	if is_charging and not _can_start_charge():
-		is_charging = false
-		just_released_charge = true
-		_charge_momentum_timer = 0.0
-		current_jump_charge = 0.0
-		charge_changed.emit(0.0)
-		_stop_sound("charge_sound")
-		_stop_sound("charge_loop_sound")
-
+	var tip_on_floor := _is_pogo_tip_on_floor()
 	var charge_held: bool = charge_pressed or _jump_buffer_timer > 0.0
 	var wants_charge: bool = charge_held and not just_released_charge and (is_charging or _can_start_charge())
 
@@ -781,7 +865,7 @@ func _physics_process(delta):
 	# 3. Horizontal movement
 	if _landing_grip_timer > 0.0 and not wants_charge:
 		velocity.x = move_toward(velocity.x, 0.0, ground_friction * 1.1 * delta)
-	elif wants_charge:
+	elif wants_charge and not is_big_jump:
 		if direction != 0.0:
 			is_facing_right = direction > 0.0
 
@@ -835,7 +919,7 @@ func _physics_process(delta):
 		_air_hold_dir = 0.0
 		is_flipping = false
 		angular_vel = 0.0
-		angle = lerp_angle(angle, direction * 0.10, 1.0 - exp(-14.0 * delta))
+		angle = lerp_angle(angle, direction * 0.10, 1.0 - exp(-air_lean_speed * delta))
 	elif is_big_jump:
 		if direction != 0.0:
 			var dir_sign: float = signf(direction)
@@ -853,7 +937,7 @@ func _physics_process(delta):
 			else:
 				angular_vel = 0.0
 				var target_lean: float = direction * deg_to_rad(air_max_lean_deg)
-				angle = lerp_angle(angle, target_lean, 1.0 - exp(-11.0 * delta))
+				angle = lerp_angle(angle, target_lean, 1.0 - exp(-air_lean_speed * delta))
 		else:
 			_air_hold_timer = 0.0
 			_air_hold_dir = 0.0
@@ -862,7 +946,7 @@ func _physics_process(delta):
 
 			if absf(angle) <= deg_to_rad(land_tolerance_deg):
 				is_flipping = false
-				angle = lerp_angle(angle, 0.0, 1.0 - exp(-8.0 * delta))
+				angle = lerp_angle(angle, 0.0, 1.0 - exp(-air_upright_speed * delta))
 	else:
 		_air_hold_timer = 0.0
 		_air_hold_dir = 0.0
@@ -872,7 +956,7 @@ func _physics_process(delta):
 			target_ground = direction * deg_to_rad(24.0 if eerste_sprong else aim_max_angle_deg)
 		else:
 			target_ground = clampf(velocity.x / move_speed, -1.0, 1.0) * 0.18
-		var next_angle := lerp_angle(angle, target_ground, 1.0 - exp(-15.0 * delta))
+		var next_angle := lerp_angle(angle, target_ground, 1.0 - exp(-aim_turn_speed * delta))
 		if is_on_floor():
 			_set_grounded_pose(next_angle, pivot_blend)
 		else:
@@ -881,7 +965,6 @@ func _physics_process(delta):
 	# 5. Jump charging and launch
 	if wants_charge:
 		_jump_buffer_timer = 0.0
-		_coyote_timer = 0.0
 		_landing_grip_timer = 0.0
 		if not is_charging:
 			is_charging = true
@@ -910,57 +993,17 @@ func _physics_process(delta):
 		_stop_sound("charge_loop_sound")
 		_charge_momentum_timer = 0.0
 
-		var jump_ratio = inverse_lerp(min_jump_force, max_jump_force, current_jump_charge)
-
-		var jump_vec := Vector2(0.0, current_jump_charge).rotated(angle)
-		var same_dir_bonus: float = 0.0
-		if velocity.x != 0.0 and signf(velocity.x) == signf(jump_vec.x):
-			same_dir_bonus = velocity.x * jump_momentum_bonus
-		var launch_vx: float = clampf(jump_vec.x * 0.90 + same_dir_bonus, -max_air_horizontal_speed, max_air_horizontal_speed)
-
-		velocity = Vector2(launch_vx, jump_vec.y)
-		is_charging = false
-		just_released_charge = true
-		current_jump_charge = 0.0
-		charge_changed.emit(0.0)
-		visual_stretch = -0.4
-		squash = -0.2
-		draai_start = angle
-		is_big_jump = true
-		is_flipping = false
-		_air_hold_timer = 0.0
-		_air_hold_dir = 0.0
-		angular_vel = 0.0
-
-		active_cracks.append({
-			"world_pos": global_position + Vector2(0, feet_y),
-			"life": 1.5,
-			"segments": [
-				[Vector2(0, 0), Vector2(-16, 2)], [Vector2(-16, 2), Vector2(-28, 7)],
-				[Vector2(0, 0), Vector2(14, 3)], [Vector2(14, 3), Vector2(26, 6)],
-				[Vector2(-16, 2), Vector2(-22, 11)],
-				[Vector2(14, 3), Vector2(20, 10)]
-			]
-		})
-
-		_spawn_pogo_cloud({
-			"amount": 18,
-			"color": Color(1.0, 1.0, 1.0, 0.95),
-			"color2": Color(0.85, 0.85, 0.95, 0),
-			"speed": 180.0,
-			"lifetime": 0.45,
-			"size": 6.5,
-			"gravity": 220.0,
-			"damping": 4.0,
-			"spread": PI * 0.9,
-			"direction": PI / 2.0
-		})
-
-		_play_sound("pogostick_sound")
-
-		if jump_ratio >= 0.99 and has_node("MaxJumpParticles"):
-			_update_max_jump_particles_transform()
-			$MaxJumpParticles.trigger()
+		if _can_release_jump():
+			_execute_charged_jump(current_jump_charge)
+		else:
+			# Vlak vóór landing losgelaten? Onthoud de charge heel even tot de grond geraakt wordt
+			if velocity.y > 0.0 and release_buffer_time > 0.0:
+				_buffered_jump_charge = current_jump_charge
+				_charged_release_buffer_timer = release_buffer_time
+			is_charging = false
+			just_released_charge = true
+			current_jump_charge = 0.0
+			charge_changed.emit(0.0)
 
 	visual_stretch = move_toward(visual_stretch, 0.0, 8.0 * delta)
 	squash = move_toward(squash, 0.0, 3.0 * delta)
@@ -996,8 +1039,12 @@ func _physics_process(delta):
 		_on_land()
 	was_on_floor = on_floor_now
 
+	if _charged_release_buffer_timer > 0.0 and not is_fallen and not is_dead:
+		if _can_release_jump():
+			_execute_charged_jump(_buffered_jump_charge)
+
 	if not is_fallen:
-		var pivot_target: float = 0.0 if (on_floor_now or is_charging) else 1.0
+		var pivot_target: float = 0.0 if (on_floor_now or (is_charging and not is_big_jump)) else 1.0
 		var next_pivot: float = move_toward(pivot_blend, pivot_target, 12.0 * delta)
 		if on_floor_now:
 			_set_grounded_pose(angle, next_pivot)
@@ -1117,6 +1164,8 @@ func launch(launch_velocity: Vector2) -> void:
 	just_released_charge = false
 	is_fallen = false
 	is_flipping = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_air_hold_timer = 0.0
@@ -1145,6 +1194,8 @@ func spring(hoogte_px: float) -> void:
 
 	is_charging = false
 	just_released_charge = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
@@ -1283,6 +1334,8 @@ func _on_land() -> void:
 
 		is_fallen = true
 		is_charging = false
+		_charged_release_buffer_timer = 0.0
+		_buffered_jump_charge = 0.0
 		_charge_momentum_timer = 0.0
 		_landing_grip_timer = 0.0
 		current_jump_charge = 0.0
@@ -1590,6 +1643,8 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	is_springing = false
 	is_fallen = false
 	_has_landing_shadow = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_air_hold_timer = 0.0
@@ -1640,6 +1695,8 @@ func respawn() -> void:
 	is_springing = false
 	is_fallen = false
 	_has_landing_shadow = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_terrain_radius_blend = 0.0
@@ -1669,8 +1726,6 @@ func respawn() -> void:
 		$DeathEffect.hide_effect()
 
 	has_started = false
-	if kleuren:
-		_klaar_voor_start()
 	queue_redraw()
 	respawned.emit()
 
@@ -1692,6 +1747,8 @@ func _voltooi_level() -> void:
 	has_started = false
 	velocity = Vector2.ZERO
 	is_charging = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
