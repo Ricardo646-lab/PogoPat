@@ -48,7 +48,7 @@ func _draw() -> void:
 
 	# --- 1. TEKEN HET LEVELNUMMER (Grotere lettergrootte: 30) ---
 	var font = ThemeDB.fallback_font
-	var text_color = Color(0.6, 0.6, 0.6) if disabled else Color(0.2, 0.2, 0.2)
+	var text_color = Color(0.139, 0.357, 0.454, 1.0) if disabled else Color(0.2, 0.2, 0.2)
 	draw_string(font, Vector2(0, size.y * 0.40), str(target_level_number), HORIZONTAL_ALIGNMENT_CENTER, size.x, 30, text_color)
 
 	if disabled:
@@ -78,6 +78,13 @@ func _draw() -> void:
 				draw_true_star(star_pos, 12.0, Color(1.0, 0.85, 0.0), true)
 			else:
 				draw_true_star(star_pos, 12.0, Color(0.7, 0.7, 0.7), false)
+
+		# De geheime ster (blauw) staat als badge rechtsboven: gevonden = gevuld, anders een lege omtrek
+		if target_level_number == 1:
+			return
+		var geheim_gevonden: bool = GameManager.has_secret(target_level_number)
+		draw_true_star(Vector2(size.x - 10.0, 10.0), 9.0,
+			Color(0.128, 0.25, 0.847, 1.0) if geheim_gevonden else Color(0.484, 0.652, 0.82, 0.796), geheim_gevonden)
 
 func draw_true_star(center: Vector2, radius: float, color: Color, filled: bool) -> void:
 	var points = PackedVector2Array()

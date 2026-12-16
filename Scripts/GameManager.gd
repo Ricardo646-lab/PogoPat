@@ -21,6 +21,7 @@ var touch_actief: bool = false
 var game_scene: PackedScene
 var selector_scene: PackedScene
 var level_stars = {}   # gehaald level -> beste aantal opgepakte sterren (0-3), bijv. {1: 3, 2: 0}
+var level_secrets = {} # level -> true: de geheime blauwe ster (trampoline) is daar gevonden
 
 func _ready() -> void:
 	# Liggend: basis 1152x648. Staand: basis 648x1152. Zo zijn HUD, knoppen en tekst in beide
@@ -63,6 +64,17 @@ func save_level_stars(level: int, stars: int) -> void:
 func get_stars(level: int) -> int:
 	return level_stars.get(level, 0)
 
+# De geheime ster (blauw) telt NIET mee voor de 3 sterren: hij staat apart in de HUD en wordt
+# hier apart bewaard. Eenmaal gevonden = altijd gevonden (ook als je daarna doodgaat).
+func save_level_secret(level: int) -> void:
+	if has_secret(level):
+		return
+	level_secrets[level] = true
+	save_progress()
+
+func has_secret(level: int) -> bool:
+	return level_secrets.has(level)
+
 # Gehaald, ook met 0 sterren (sterren zijn optioneel: het volgende level gaat altijd open)
 func is_completed(level: int) -> bool:
 	return level_stars.has(level)
@@ -96,6 +108,8 @@ func save_progress() -> void:
 	var cfg = ConfigFile.new()
 	for level in level_stars:
 		cfg.set_value("stars", str(level), level_stars[level])
+	for level in level_secrets:
+		cfg.set_value("secrets", str(level), level_secrets[level])
 	cfg.save(SAVE_PATH)
 
 func load_progress() -> void:
@@ -104,3 +118,6 @@ func load_progress() -> void:
 		return
 	for key in cfg.get_section_keys("stars"):
 		level_stars[int(key)] = cfg.get_value("stars", key)
+	if cfg.has_section("secrets"):
+		for key in cfg.get_section_keys("secrets"):
+			level_secrets[int(key)] = cfg.get_value("secrets", key)

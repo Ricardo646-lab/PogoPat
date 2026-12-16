@@ -21,13 +21,23 @@
 [ext_resource type="Texture2D" uid="uid://buda7ods35l10" path="res://Particles/ray_streak.tres" id="16_rajel"]
 [ext_resource type="Script" uid="uid://b5w7ehjn2yg75" path="res://Scripts/jump_hint.gd" id="18_8r6kd"]
 [ext_resource type="PackedScene" uid="uid://c45j7ach0tm55" path="res://Scenes/VolumeWidget.tscn" id="18_x3xnh"]
+[ext_resource type="Shader" path="res://Scripts/vlag_wind.gdshader" id="20_vlag"]
+
+[sub_resource type="StyleBoxFlat" id="LevelPill"]
+bg_color = Color(1, 1, 1, 0.94)
+corner_radius_top_left = 22
+corner_radius_top_right = 22
+corner_radius_bottom_left = 22
+corner_radius_bottom_right = 22
+shadow_color = Color(0.12, 0.18, 0.38, 0.14)
+shadow_size = 3
+shadow_offset = Vector2(0, 3)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_rbgxu"]
 size = Vector2(421, 23)
 
-[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_4kscp"]
-radius = 48.0
-height = 189.33334
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vlag"]
+shader = ExtResource("20_vlag")
 
 [sub_resource type="Curve" id="Curve_o4ewx"]
 _data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1460675), -0.8539325, 0.0, 1, 0]
@@ -88,6 +98,7 @@ position = Vector2(40, 40)
 shape = SubResource("RectangleShape2D_rbgxu")
 
 [node name="FinishFlag" type="Sprite2D" parent="FinishFlag" unique_id=575021051]
+material = SubResource("ShaderMaterial_vlag")
 position = Vector2(3, -140)
 scale = Vector2(1.295164, 1.2225252)
 texture = ExtResource("8_cp0jt")
@@ -100,10 +111,6 @@ death_sounds = Array[AudioStream]([ExtResource("10_5pcch"), ExtResource("6_e63ni
 spin_acceleration = 12.0
 max_spin_speed = 5.0
 camera_node = NodePath("../Camera2D")
-
-[node name="PlayerCollision" type="CollisionShape2D" parent="Player" unique_id=1324741152]
-position = Vector2(-4, -38.666668)
-shape = SubResource("CapsuleShape2D_4kscp")
 
 [node name="JumpChargeBar" type="TextureProgressBar" parent="Player" unique_id=2072709324]
 z_index = 2
@@ -257,6 +264,22 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="LevelLabel" type="Label" parent="CanvasLayer/HUD"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -78.0
+offset_right = 78.0
+offset_top = 30.0
+offset_bottom = 76.0
+mouse_filter = 2
+theme_override_styles/normal = SubResource("LevelPill")
+theme_override_colors/font_color = Color(0.13,0.18,0.32,1)
+theme_override_font_sizes/font_size = 24
+text = "LEVEL 1"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="StarDisplay" type="Control" parent="CanvasLayer/HUD" unique_id=678145717]
 anchors_preset = 0
