@@ -411,6 +411,7 @@ func _spawn_pogo_cloud(burst_config: Dictionary) -> void:
 	var feet_pos := global_position + Vector2(0, feet_y)
 	get_node("/root/Spark").call("burst", feet_pos, burst_config)
 
+
 func _get_pogo_tip_local() -> Vector2:
 	var feet = Vector2(0, feet_y)
 	var pivot = Vector2(0, -36.0 * pivot_blend * draw_scale)
@@ -926,7 +927,7 @@ func _physics_process(delta):
 		_play_sound("pogostick_sound")
 
 		if jump_ratio >= 0.99 and has_node("MaxJumpParticles"):
-			_update_max_jump_particles_transform() 
+			_update_max_jump_particles_transform()
 			$MaxJumpParticles.trigger()
 
 	visual_stretch = move_toward(visual_stretch, 0.0, 8.0 * delta)
@@ -970,7 +971,7 @@ func _physics_process(delta):
 			_set_grounded_pose(angle, next_pivot)
 		else:
 			pivot_blend = next_pivot
-			
+
 	_update_max_jump_particles_transform()
 	_update_all_collisions()
 	_update_landing_shadow()
@@ -1246,7 +1247,6 @@ func _on_land() -> void:
 			die()
 			return
 
-	
 		is_fallen = true
 		is_charging = false
 		_landing_grip_timer = 0.0
@@ -1265,7 +1265,7 @@ func _on_land() -> void:
 
 	if has_node("MaxJumpParticles"):
 		$MaxJumpParticles.stop_trail()
-		
+
 	# Rem horizontale vaart af na een grote sprong zodat je op kleine platforms blijft staan
 	if was_big:
 		velocity.x *= (1.0 - landing_brake_strength)
@@ -1428,12 +1428,13 @@ func _draw():
 	var footrest: Vector2 = p.footrest
 
 	# Een lichte silhouetrand achter de hele houding; de botsvlakken blijven gelijk.
+	var outline_col: Color = kleuren.outline if kleuren else Color.WHITE
 	for deel in [[p.shoulder, p.hip], [p.hip, p.knee], [p.knee, p.foot], [p.shoulder, p.elbow], [p.elbow, p.hand], [handle, Vector2(0, -4)], [handle + Vector2(-7, 0), handle + Vector2(6, 0)]]:
-		draw_line(deel[0], deel[1], kleuren.outline if kleuren else Color.WHITE, 9.0, true)
+		draw_line(deel[0], deel[1], outline_col, 7.2, true)
 		for punt in deel:
-			draw_circle(punt, 4.5, kleuren.outline if kleuren else Color.WHITE, true, -1, true)
-	draw_line(spring_bot, spring_top, kleuren.outline if kleuren else Color.WHITE, 12, true)
-	draw_circle(p.head + Vector2(0, -1.7 if kleuren else 0.0), 10.1, kleuren.outline if kleuren else Color.WHITE, true, -1, true)
+			draw_circle(punt, 3.6, outline_col, true, -1, true)
+	draw_line(spring_bot, spring_top, outline_col, 10.0, true)
+	draw_circle(p.head + Vector2(0, -1.7 if kleuren else 0.0), 8.8, outline_col, true, -1, true)
 	draw_line(Vector2(0, -4), spring_bot, col_metal, 3.6, true)
 	draw_rect(Rect2(-3.5, -4, 7, 4), col_black)
 	draw_line(handle, spring_top, col_metal, 3.0)
@@ -1690,7 +1691,8 @@ func show_level_complete_popup(earned_stars: int) -> void:
 	result_canvas.add_child(dim_overlay)
 
 	var bg_tween := create_tween()
-	bg_tween.tween_property(dim_overlay, "color:a", 0.45, 0.4).set_ease(Tween.EASE_OUT)
+	bg_tween.set_ignore_time_scale(true)
+	bg_tween.tween_property(dim_overlay, "color:a", 0.45, 0.2).set_ease(Tween.EASE_OUT)
 
 	result_popup = Level_Complete_Panel.instantiate()
 	result_popup.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1698,11 +1700,14 @@ func show_level_complete_popup(earned_stars: int) -> void:
 	Palettes.kleur_popup(result_popup, kleuren.ui() if kleuren else Palettes.voor_level(GameManager.current_level))
 
 	await get_tree().process_frame
-	await get_tree().process_frame
+	get_tree().paused = true
 	result_popup.call("show_results", earned_stars >= 1, earned_stars >= 2, earned_stars >= 3)
 
-	get_tree().paused = true
-	await get_tree().create_timer(1.8 + (earned_stars * 0.4)).timeout
+	if result_popup.has_signal("results_finished"):
+		await result_popup.results_finished
+	else:
+		await get_tree().create_timer(1.55, true, false, true).timeout
+
 	get_tree().paused = false
 	go_to_next_level()
 
