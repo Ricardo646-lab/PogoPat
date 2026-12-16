@@ -1,6 +1,10 @@
 class_name SprongFeedback
 extends Control
 
+# Alle vormen gaan in een lijst driehoeken: 1 draw call (zie Scripts/gebakken_vormen.gd).
+const GebakkenVormenScript = preload("res://Scripts/gebakken_vormen.gd")
+var _d := GebakkenVormenScript.Driehoeken.new()
+
 const INKT = Color("202452")
 const DUUR = 1.42
 const LETTER = 43
@@ -70,5 +74,6 @@ func _draw() -> void:
 		var ster: PackedVector2Array = PackedVector2Array()
 		for i in 8:
 			ster.append(p+Vector2.UP.rotated(i*PI/4+0.18*kant)*r*(1.0 if i%2 == 0 else 0.35))
-		draw_colored_polygon(ster,Color(kleur,dekking))
-		draw_polyline(ster + PackedVector2Array([ster[0]]),Color(INKT,dekking),2.5,true)
+		_d.poly(ster,Color(kleur,dekking))
+		_d.polylijn(ster + PackedVector2Array([ster[0]]),Color(INKT,dekking),2.5,true)
+	_d.teken(get_canvas_item())

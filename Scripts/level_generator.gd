@@ -25,7 +25,6 @@ const FILL_TILES = [Vector2i(8, 0), Vector2i(9, 0), Vector2i(8, 1), Vector2i(9, 
 const SPIKE_UP = Vector2i(18, 7)
 const ARROW_RIGHT = Vector2i(26, 8)
 const ARROW_LEFT = Vector2i(26, 12)
-const FINISH_STREEP = [Vector2i(14, 8), Vector2i(15, 8)]   # geel-zwarte streep: hier telt de finish
 
 const SAW = preload("res://Scenes/Obstacles/Sawblade.tscn")
 const BALL = preload("res://Scenes/Obstacles/WreckingBall.tscn")
@@ -101,8 +100,7 @@ const ZICHT = 17           # zoveel kolommen ziet de camera links en rechts van 
 @export var checkpoint_spots: Array[Vector3i] = []
 var eigen_vlaggen: Array[Vector2i] = []
 var level = 1
-var decor: TileMapLayer   # pijlborden in torens (geen botsing)
-var vulling: TileMapLayer # binnenste grondtiles: de speler kan ze nooit raken, dus geen botsing (sneller laden)
+var vulling = {}          # Vector2i -> true: binnenste grond die de speler nooit raakt (geen tile, geen botsing)
 var spike_laag: TileMapLayer  # onzichtbaar: alleen de botsing + "is_trap" van de spikes
 var spike_teken: Spikes       # de getekende spikes (Scripts/spikes.gd)
 var solids = {}           # Vector2i -> true   (losse grond: richels, vloeren, muren)
@@ -110,7 +108,6 @@ var surface = {}          # kolom -> rij van de bovenste grondtegel (grond loopt
 var diepte = {}           # kolom -> rij waar de grond ophoudt (wat eronder zit is nooit in beeld)
 var walls = []            # kolommen van de hoge muren aan begin en eind
 var borden = []           # groene pijlborden in torens/schachten: [{cel: Vector2i, rechts: bool}]
-var streep_laag: TileMapLayer = null   # de geel-zwarte finishstreep (tegel); de getekende grond neemt dit over
 var finish_breed = 0      # breedte van het finishgebied in kolommen
 var finish_vloer = 0      # rij van de grond onder de finishvlag
 var f = 0                 # huidige vloer (rij)
@@ -136,18 +133,6 @@ func _ready() -> void:
 	if kleuren:
 		player.kleuren = kleuren
 		player.queue_redraw()
-	decor = TileMapLayer.new()
-	decor.tile_set = tilemap.tile_set
-	decor.collision_enabled = false
-	decor.z_index = -1
-	add_child(decor)
-
-	vulling = TileMapLayer.new()
-	vulling.tile_set = tilemap.tile_set
-	vulling.collision_enabled = false
-	vulling.rendering_quadrant_size = 32
-	add_child(vulling)
-
 	# Spikes: de botsing blijft in tegels zitten, maar in een onzichtbare laag (dus zonder de
 	# grijze tekening van de tilesheet). De punten zelf worden getekend door Scripts/spikes.gd.
 	spike_laag = TileMapLayer.new()
@@ -199,11 +184,8 @@ func _ready() -> void:
 		"borden": borden,
 		"palet": palet,
 	})
+	# De tiles zijn alleen nog voor de botsing: alles wat je ziet tekent Terrein.
 	tilemap.visible = false
-	vulling.visible = false
-	decor.visible = false
-	if streep_laag:
-		streep_laag.visible = false
 
 	var spawn = Vector2(spawn_col * TILE + HALF_TILE, -60)
 	player.global_position = spawn
@@ -546,14 +528,7 @@ func _finish(soort: String) -> Dictionary:
 	rect.size = Vector2(breed * TILE, 3 * TILE)
 	vorm.shape = rect
 	vorm.global_position = Vector2((col0 + breed / 2.0) * TILE, vloer * TILE - 1.5 * TILE + 10)
-	# Geel-zwarte streep over de bovenrand van die tiles (eigen laag, geen botsing, boven de grond)
-	streep_laag = TileMapLayer.new()
-	streep_laag.tile_set = tilemap.tile_set
-	streep_laag.collision_enabled = false
-	streep_laag.z_index = 1
-	add_child(streep_laag)
-	for c in breed:
-		streep_laag.set_cell(Vector2i(col0 + c, vloer), SOURCE, FINISH_STREEP[posmod(col0 + c, 2)])
+	# De geel-zwarte finishstreep tekent Terrein (finish_kolommen + finish_rij).
 	return {}
 
 func _pilaren(a: Array) -> Dictionary:
@@ -918,9 +893,7 @@ func _platform(pos: Vector2, vertical: bool, tiles: int, speed: String, offset: 
 			platform_plekken.append(Vector2i(c, floori(pos.y / TILE)))
 
 func _decor(bottom_left: Vector2i, atlas: Vector2i) -> void:
-	for dx in 2:
-		for dy in 2:
-			decor.set_cell(bottom_left + Vector2i(dx, dy - 1), SOURCE, atlas + Vector2i(dx, dy))
+	# Het bord zelf tekent Terrein; hier alleen onthouden waar het staat.
 	borden.append({"cel": bottom_left, "rechts": atlas == ARROW_RIGHT})
 
 # Raster plaatsen (toren/schacht). Kolom 0 begint op de huidige vloer. Geeft dy terug (rij-verschuiving).
@@ -1042,7 +1015,7 @@ func _veilige_tegels() -> Array:
 		var vrij = true
 		for dr in range(1, 4):
 			var boven = Vector2i(c, r - dr)
-			if tilemap.get_cell_source_id(boven) != -1 or vulling.get_cell_source_id(boven) != -1 \
+			if tilemap.get_cell_source_id(boven) != -1 or vulling.has(boven) \
 					or spike_laag.get_cell_source_id(boven) != -1:
 				vrij = false
 				break
@@ -1259,7 +1232,7 @@ func _controleer_geheimen() -> void:
 		for dx in range(-2, 3):
 			for dy in range(-2, 1):
 				var check = cel + Vector2i(dx, dy)
-				if tilemap.get_cell_source_id(check) != -1 or vulling.get_cell_source_id(check) != -1 \
+				if tilemap.get_cell_source_id(check) != -1 or vulling.has(check) \
 						or spike_laag.get_cell_source_id(check) != -1 or solids.has(check):
 					push_error("Level %d: geheime ster bij %s zit klem in de grond (TRAMPING past hier niet)" % [level, check])
 					break
@@ -1296,8 +1269,10 @@ func _paint() -> void:
 			var tile = FILL_TILES[posmod(c, 2) + posmod(r, 2) * 2]
 			if r == top and not solids.has(cell + Vector2i.UP):
 				tile = TOP_TILES[posmod(c, 2)]
-			var binnen = r > lo and r < hi
-			(vulling if binnen else tilemap).set_cell(cell, SOURCE, tile)
+			if r > lo and r < hi:
+				vulling[cell] = true      # binnenin: nooit te raken, dus geen tile nodig
+			else:
+				tilemap.set_cell(cell, SOURCE, tile)
 	# Losse grond (richels, torenvloeren, muren in torens): weinig tiles, gewone controle
 	for cell in solids:
 		var tile = FILL_TILES[posmod(cell.x, 2) + posmod(cell.y, 2) * 2]

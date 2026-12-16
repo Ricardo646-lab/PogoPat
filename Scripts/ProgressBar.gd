@@ -1,5 +1,9 @@
 extends TextureProgressBar
 
+# Alle vormen gaan in een lijst driehoeken: 1 draw call (zie Scripts/gebakken_vormen.gd).
+const GebakkenVormenScript = preload("res://Scripts/gebakken_vormen.gd")
+var _d := GebakkenVormenScript.Driehoeken.new()
+
 @export var leak_threshold: float = 0.72     # Vanaf 72% charge begint de balk te stomen en lekken
 @export var edge_inset: float = 4.0          # Verhoog dit als je PNG transparante randruimte heeft
 @export var max_shake: float = 1.6           # Subtiele trilling bij hoge druk (> 85%)
@@ -105,7 +109,7 @@ func _draw() -> void:
 	for p in _puffs:
 		var progress: float = 1.0 - clampf(p.life / p.max_life, 0.0, 1.0)
 		var alpha: float = sin(progress * PI) * 0.78 if progress < 0.2 else (1.0 - progress) * 0.85
-		draw_circle(p.pos, p.radius, Color(1.0, 1.0, 1.0, alpha))
+		_d.cirkel(p.pos, p.radius, Color(1.0, 1.0, 1.0, alpha))
 
 	# 2. Druppels die strak langs de buitenrand omlaag glijden
 	for d in _drips:
@@ -113,17 +117,18 @@ func _draw() -> void:
 		var r: float = d.radius
 
 		if not d.detached:
-			draw_circle(d.anchor, r * 0.6, col)
-			draw_line(d.anchor, d.pos, col, r * 1.3, true)
-			draw_circle(d.pos, r * 1.15, col)
+			_d.cirkel(d.anchor, r * 0.6, col)
+			_d.lijn(d.anchor, d.pos, col, r * 1.3, true)
+			_d.cirkel(d.pos, r * 1.15, col)
 		else:
 			var speed: float = d.vel.length()
 			var tail_dir: Vector2 = -d.vel.normalized() if speed > 1.0 else Vector2.UP
 			var tail_len: float = clampf(speed * 0.035, r * 0.8, r * 2.4)
 
-			draw_circle(d.pos + tail_dir * tail_len, r * 0.38, col)
-			draw_circle(d.pos + tail_dir * (tail_len * 0.45), r * 0.75, col)
-			draw_circle(d.pos, r * 1.0, col)
+			_d.cirkel(d.pos + tail_dir * tail_len, r * 0.38, col)
+			_d.cirkel(d.pos + tail_dir * (tail_len * 0.45), r * 0.75, col)
+			_d.cirkel(d.pos, r * 1.0, col)
+	_d.teken(get_canvas_item())
 
 func _spawn_steam_burst(count: int) -> void:
 	var top_center := Vector2(size.x * 0.5, size.y * 0.02)
