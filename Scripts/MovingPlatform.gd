@@ -1,6 +1,8 @@
 @tool
 extends AnimatableBody2D
 
+var kleuren: LevelKleuren
+
 # Platform dat heen en weer rijdt (of als lift op en neer). Position = linkerbovenhoek.
 # Snel: platform en rail worden 1 keer getekend; tijdens het spel verschuift alleen de positie.
 
@@ -39,6 +41,7 @@ func _ready() -> void:
 	shape.shape = RectangleShape2D.new()
 	shape.shape.size = Vector2(width, THICKNESS)
 	shape.position = Vector2(width / 2, THICKNESS / 2)
+	shape.one_way_collision = true       # NIEUW: speler kan van onderaf er doorheen springen
 	add_child(shape)
 	queue_redraw()
 	if Engine.is_editor_hint():
@@ -71,17 +74,16 @@ func _draw() -> void:
 		var mid = Vector2(width / 2, THICKNESS / 2)
 		draw_line(mid, mid + _axis() * distance, Color(0.25, 0.25, 0.25, 0.6), 8.0)
 
-	# Platform: metalen balk met geel-zwarte strepen
-	draw_rect(Rect2(0, 0, width, THICKNESS), Color(0.35, 0.37, 0.4))
-	var stripe = 28.0
-	var i = 0.0
-	while i < width:
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(i, 4), Vector2(min(i + stripe / 2, width), 4),
-			Vector2(min(i + stripe, width), THICKNESS - 4), Vector2(min(i + stripe / 2, width), THICKNESS - 4)
-		]), Color(0.95, 0.8, 0.1))
-		i += stripe
-	draw_rect(Rect2(0, 0, width, THICKNESS), Color(0.2, 0.2, 0.22), false, 3.0)
+	var stijl: StyleBoxFlat = StyleBoxFlat.new()
+	stijl.set_corner_radius_all(13)
+	stijl.bg_color = (kleuren.frame if kleuren else Color("334273"))
+	draw_style_box(stijl, Rect2(0, 0, width, THICKNESS))
+	stijl = stijl.duplicate()
+	stijl.bg_color = (kleuren.platform if kleuren else Color("44E9CF"))
+	draw_style_box(stijl, Rect2(4, 3, width - 8, THICKNESS - 10))
+	draw_line(Vector2(15, 6), Vector2(width - 15, 6), Color.WHITE, 4, true)
+	for i in [-1, 0, 1]:
+		draw_circle(Vector2(width / 2 + i * 18, 16), 4, Color("277F96"), true, -1, true)
 
 # Rail blijft op zijn plek: alleen verschuiven, niet hertekenen
 func _zet_rail() -> void:

@@ -51,19 +51,24 @@ class Laag extends Node2D:
 			stukken[sleutel].vormen.append(v)
 		vormen = []
 
-# Kleuren per wereld: ver (skyline), midden (beton), steiger, kraan, lucht-tint
-const PALETTEN = [
-	{"ver": Color(0.72, 0.81, 0.90), "beton": Color(0.86, 0.84, 0.78), "steiger": Color(0.95, 0.74, 0.48), "kraan": Color(0.98, 0.82, 0.42), "lucht": Color(1, 1, 1)},          # 1 ochtend
-	{"ver": Color(0.80, 0.80, 0.86), "beton": Color(0.88, 0.82, 0.72), "steiger": Color(0.96, 0.70, 0.45), "kraan": Color(0.99, 0.70, 0.40), "lucht": Color(1.0, 0.97, 0.92)},  # 2 steengroeve
-	{"ver": Color(0.74, 0.84, 0.86), "beton": Color(0.84, 0.86, 0.80), "steiger": Color(0.93, 0.76, 0.50), "kraan": Color(0.97, 0.86, 0.45), "lucht": Color(0.95, 1.0, 0.98)},  # 3 zagerij
-	{"ver": Color(0.78, 0.78, 0.84), "beton": Color(0.87, 0.83, 0.80), "steiger": Color(0.94, 0.66, 0.52), "kraan": Color(0.99, 0.76, 0.48), "lucht": Color(1.0, 0.95, 0.95)},  # 4 sloopwijk
-	{"ver": Color(0.70, 0.80, 0.92), "beton": Color(0.85, 0.85, 0.85), "steiger": Color(0.92, 0.78, 0.52), "kraan": Color(0.98, 0.84, 0.40), "lucht": Color(0.95, 0.98, 1.0)},  # 5 hoogbouw (middag)
-	{"ver": Color(0.82, 0.78, 0.76), "beton": Color(0.90, 0.84, 0.76), "steiger": Color(0.96, 0.68, 0.46), "kraan": Color(0.99, 0.72, 0.42), "lucht": Color(1.0, 0.93, 0.86)},  # 6 kloof (warm)
-	{"ver": Color(0.76, 0.80, 0.84), "beton": Color(0.84, 0.84, 0.82), "steiger": Color(0.90, 0.74, 0.56), "kraan": Color(0.96, 0.80, 0.50), "lucht": Color(0.96, 0.97, 1.0)},  # 7 fabriek
-	{"ver": Color(0.86, 0.76, 0.78), "beton": Color(0.90, 0.82, 0.80), "steiger": Color(0.97, 0.66, 0.52), "kraan": Color(0.99, 0.70, 0.50), "lucht": Color(1.0, 0.86, 0.82)},  # 8 mijn (avond)
-	{"ver": Color(0.74, 0.78, 0.86), "beton": Color(0.82, 0.84, 0.88), "steiger": Color(0.88, 0.76, 0.60), "kraan": Color(0.95, 0.82, 0.52), "lucht": Color(0.88, 0.92, 1.0)},  # 9 storm (koel)
-	{"ver": Color(0.84, 0.80, 0.90), "beton": Color(0.90, 0.86, 0.88), "steiger": Color(0.96, 0.72, 0.56), "kraan": Color(0.99, 0.78, 0.48), "lucht": Color(1.0, 0.92, 0.94)},  # 10 top (zonsondergang)
+# Lucht, silhouet en speelvlak per level.
+const KLEUREN = [
+	["BBEFFF", "83CBE9", "526BDA"], ["FFE4D1", "EEABC1", "8454C6"],
+	["D1F8EC", "90DCD9", "258DA8"], ["FFE2F6", "E2B1EB", "7059CE"],
+	["D4F1FF", "91CDED", "357AC6"], ["E8DEFF", "BDAAEF", "6252BC"],
+	["FFF1CE", "F4C8AB", "248E88"], ["DAF7FF", "99D8E9", "9955BA"],
+	["C9FAF5", "8AD7E2", "4165BD"],
 ]
+
+static func palet_voor(level: int, kleuren: Dictionary) -> Dictionary:
+	var paar: Array = KLEUREN[posmod(level - 1, KLEUREN.size())]
+	var lucht: Color = kleuren.get("sky", Color(paar[0]))
+	var stad: Color = kleuren.get("skyline", Color(paar[1]))
+	var accent: Color = kleuren.get("accent", Color("FFBE55"))
+	return {"lucht": lucht, "vast": kleuren.get("ground", Color(paar[2])), "ver": stad.lerp(lucht, 0.53),
+		"beton": stad, "steiger": stad, "kraan": accent.lerp(stad, 0.55),
+		"container": [stad, stad.lightened(0.15)], "cabine": lucht}
+
 
 var rng = RandomNumberGenerator.new()
 var pal: Dictionary
@@ -73,34 +78,21 @@ var pal: Dictionary
 # kleuren: palet uit palettes.gd ({} = originele look met luchtfoto en kleuren per wereld)
 func bouw(level: int, van: float, tot: float, camera: Camera2D, kogels: Array, lucht: CanvasItem, kleuren: Dictionary = {}) -> void:
 	rng.seed = level * 104729 + 17
-	pal = PALETTEN[clampi(floori((level - 1) / 10.0), 0, 9)].duplicate()
-	pal["container"] = [Color(0.70, 0.84, 0.92), Color(0.80, 0.90, 0.74)]
-	pal["cabine"] = Color(0.78, 0.88, 0.96)
-	if not kleuren.is_empty():
-		pal.ver = kleuren.gebouw.lerp(kleuren.lucht, 0.35)   # verder weg = meer lucht-kleur
-		pal.beton = kleuren.gebouw
-		pal.steiger = kleuren.rand
-		pal.kraan = kleuren.accent
-		pal.container = [kleuren.gebouw.lerp(kleuren.grond, 0.4), kleuren.grond.lerp(kleuren.lucht, 0.4)]
-		pal.cabine = kleuren.lucht.lightened(0.3)
+	pal = palet_voor(level, kleuren)
 	if lucht:
-		if kleuren.is_empty():
-			lucht.modulate = pal.lucht
-		else:
-			# Vlakke lucht in plaats van de foto
-			lucht.self_modulate = Color(1, 1, 1, 0)
-			var vlak = ColorRect.new()
-			vlak.color = kleuren.lucht
-			vlak.set_anchors_preset(Control.PRESET_FULL_RECT)
-			vlak.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			lucht.add_child(vlak)
+		lucht.self_modulate = Color.TRANSPARENT
+		var vlak: ColorRect = ColorRect.new()
+		vlak.color = pal.lucht
+		vlak.set_anchors_preset(Control.PRESET_FULL_RECT)
+		vlak.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lucht.add_child(vlak)
 	z_index = -20
 
 	var ver = _laag(0.12, camera)
 	var midden = _laag(0.32, camera)
 	_skyline(ver, van, tot)
 	_bouwplaats(midden, van, tot)
-	midden.modulate = Color(1, 1, 1, 0.7)    # waas: duidelijk achter het speelveld
+	midden.modulate = Color(1, 1, 1, 0.30)   # waas: duidelijk achter het speelveld
 	ver.verdeel()
 	midden.verdeel()
 
@@ -271,7 +263,7 @@ func _kogelkraan(l: Laag, anker: Vector2, kant: float) -> void:
 	_giek(l, Vector2(min(contra, giek_eind), top), Vector2(max(contra, giek_eind), top), kleur, 1.0)
 	l.vormen.append(["rect", Rect2(min(contra, contra - kant * 90.0), top + 4, 90, 60), kleur.lerp(Color(0.82, 0.82, 0.86), 0.6)])
 	l.vormen.append(["poly", PackedVector2Array([Vector2(links, top - 26), Vector2(links + b / 2, top - 110), Vector2(links + b, top - 26)]), kleur])
-	l.vormen.append(["rect", Rect2(links + (b if kant < 0 else -40), top - 10, 40, 34), pal.cabine])   # cabine
+	l.vormen.append(["rect", Rect2(links + (b if kant < 0 else -40.0), top - 10, 40, 34), pal.cabine])   # cabine
 	# loopkatje met kabel naar het ophangpunt
 	l.vormen.append(["rect", Rect2(anker.x - 22, top - 4, 44, 18), kleur.darkened(0.12)])
 	l.vormen.append(["lijn", Vector2(anker.x, top + 12), anker, kleur.darkened(0.2), 4.0])
