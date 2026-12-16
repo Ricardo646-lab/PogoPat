@@ -13,6 +13,7 @@
 [ext_resource type="AudioStream" uid="uid://cohd3l4l4ejew" path="res://OGG Sounds/Level-Selector-Background-Music.ogg" id="11_x78ut"]
 [ext_resource type="AudioStream" uid="uid://cvl1r2ldkosgh" path="res://Wav Sounds/Select-Disable-Sound.wav" id="12_mctoy"]
 [ext_resource type="AudioStream" uid="uid://bbnq8dg8drobx" path="res://Wav Sounds/Select-Sound.wav" id="13_uh8h6"]
+[ext_resource type="AudioStream" uid="uid://c1qf1vdjf0xf1" path="res://Wav Sounds/Trampoline.wav" id="14_uh8h6"]
 
 [node name="AudioManager" type="Node2D" unique_id=803284289]
 script = ExtResource("1_hhrx1")
@@ -73,3 +74,7 @@ stream = ExtResource("13_uh8h6")
 
 [node name="HoverButtonSound" type="AudioStreamPlayer" parent="." unique_id=928379654]
 stream = ExtResource("13_uh8h6")
+
+[node name="TrampolineSound" type="AudioStreamPlayer" parent="." unique_id=1812277897]
+stream = ExtResource("14_uh8h6")
+pitch_scale = 2.0

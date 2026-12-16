@@ -14,6 +14,7 @@ extends Node
 @onready var victory_sound: AudioStreamPlayer = $VictorySound
 @onready var star_sound: AudioStreamPlayer = $StarSound
 @onready var death_sound: AudioStreamPlayer = $DeathSound
+@onready var trampoline_sound: AudioStreamPlayer = $TrampolineSound
 
 # Muziek & Loops (OGG)
 @onready var charge_loop_sound: AudioStreamPlayer = $ChargeLoopSound
@@ -60,6 +61,9 @@ func play_victory() -> void:
 
 func play_star() -> void:
 	star_sound.play()
+
+func play_trampoline() -> void:
+	trampoline_sound.play()
 
 # --- Oplaad & Loop Functies (WAV + OGG) ---
 func play_charge() -> void:

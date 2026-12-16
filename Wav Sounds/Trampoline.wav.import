@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://c1qf1vdjf0xf1"
+path="res://.godot/imported/Trampoline.wav-b8c621b8cda0cffd404185b8fa2c7e63.sample"
+
+[deps]
+
+source_file="res://Wav Sounds/Trampoline.wav"
+dest_files=["res://.godot/imported/Trampoline.wav-b8c621b8cda0cffd404185b8fa2c7e63.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=true
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=1
