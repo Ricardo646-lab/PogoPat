@@ -5,12 +5,12 @@ const STARS = [[0, 0], [6, 12], [10, 20], [14, 28], [15, 30], [15, 30], [18, 36]
 
 const LEVELS = [
 	"",
-	"START(vlak) · OP(3,1) · FINISH(plateau)",
-	"START(kort) · OP(3,4) · KUIL(5,3)+TRAMPING(12) · OP(5,3) · AF(3,4) · AF(2,3) · FINISH(dal)",
-	"START(vlak) · TRAMPING(12) · KUIL(3,1) · HEUVEL(+1,-1) · KUIL(4,2) · OP(2,3) · KUIL(5,-1) · FINISH(plateau)",
+	"START(vlak) · OP(2,1) · FINISH(plateau)",
+	"START(kort) · OP(3,4) · VLAK(5)+TRAMPING(12) · VLAK(2) · OP(5,3) · AF(3,4) · AF(2,3) · FINISH(dal)",
+	"START(vlak) · TRAMPING(12) · CHECKPOINT(19,0) · KUIL(3,1) · VLAK(5) · CHECKPOINT(30,0) · KUIL(3,2) · VLAK(4) · FINISH(plateau)",
 	"START(kort) · ZAAG(3,normaal,0,klein) · OP(2,6) · KUIL(3,2) · TRAMPING(15) · VLAK(8) · FINISH(dak)",
 	"START(klif) · AF(3,4) · VZAAG(4,normaal,0) · TRAMPING-DAK(13) · KUIL(4,1) · VZAAG(3,snel,0) · OP(3,3) · OP(2,3) · FINISH(plateau)",
-	"START(vlak) · TRAP(2,1,3) · TRAMPING(16) · KOGEL(6,0,normaal) · TRAP(2,1,2) · ZAAG(2,normaal,0,klein) · KUIL(5,1) · FINISH(dal)",
+	"START(vlak) · TRAP(2,1,4) · TRAMPING(16) · VLAK(6) · CHECKPOINT(32,-2) · KOGEL(6,0,normaal) · TRAP-AF(2,1,5) · FINISH(dak)",
 	"START(kort) · KUIL(3,3) · PLATFORM(17,normaal,0) · TRAMPING(14) · OP(3,4) · VZAAG(4,normaal,0.5) · FINISH(piek)",
 	"START(dal) · KUIL(5,2) · LIFT(9) · TRAMPING-DAK(14) · KOGEL(5,0,normaal) · AF(3,3) · FINISH(plateau)",
 	"START(vlak) · DAL(8,4,3) · TRAMPING(12) · PILAREN(3/2/3,2,4/3/4/4) · ZAAG(2,normaal,0.5,normaal) · FINISH(pilaar)",
