@@ -12,6 +12,30 @@ enum Stage { MOVE, JUMP }
 ## Zet aan om de hint in elk level te testen, los van max_level en start_delay.
 @export var test_mode: bool = false
 
+@export_group("Level 1 (Op gebouw onder finish)")
+@export var level1_offset_from_finish: Vector2 = Vector2(-160.0, 84.0):
+	set(v):
+		level1_offset_from_finish = v
+		queue_redraw()
+@export var level1_world_size: Vector2 = Vector2(660.0, 410.0):
+	set(v):
+		level1_world_size = v
+		queue_redraw()
+
+@export_group("Level 2 (Bovenin scherm, wisselt halverwege)")
+## Voortgang tussen start en finish (0.0 - 1.0) waarop de kaart van rechtsboven naar linksboven wisselt
+@export_range(0.1, 0.9, 0.02) var level2_switch_progress: float = 0.42
+@export_range(0.6, 1.4, 0.05) var level2_card_scale: float = 1.0:
+	set(v):
+		level2_card_scale = v
+		queue_redraw()
+## Afstand vanaf de bovenkant van het scherm (als deel van de schermhoogte, onder de knoppen/sterren)
+@export_range(0.12, 0.30, 0.005) var level2_top_ratio: float = 0.165:
+	set(v):
+		level2_top_ratio = v
+		queue_redraw()
+
+@export_group("Teksten")
 @export var move_text: String = "MOVE"
 @export var key_text: String = "SPACE"
 @export var hold_text: String = "HOLD"
@@ -38,11 +62,16 @@ const LEDGE = 0.16         # hoogte van de richel (deel van de kaarthoogte)
 const APEX = 0.20          # extra hoogte van de boog boven de richel (deel van de kaarthoogte)
 
 var player = null
+var finish_flag: Node2D = null
 var active_timer := 0.0
 var move_hold_time := 0.0
 var spawn_x := 0.0
 var has_spawn_x := false
 var initial_move_switched := false
+
+# Voor Level 2 kantwissel (0.0 = rechtsboven, 1.0 = linksboven)
+var level2_on_left := false
+var _side_blend := 0.0
 
 var desired_stage: Stage = Stage.MOVE
 var shown_stage: Stage = Stage.MOVE
@@ -70,14 +99,72 @@ func _ready() -> void:
 	modulate.a = 0.0
 	visible = false
 
-	var root = owner if owner else get_tree().current_scene
-	if root:
-		player = root.find_child("Player", true, false)
+	_resolve_scene_nodes()
 	if player and player.has_signal("respawned"):
 		player.respawned.connect(_on_player_respawned)
 
+func _resolve_scene_nodes() -> void:
+	var root = owner if owner else get_tree().current_scene
+	if root == null:
+		return
+	if player == null or not is_instance_valid(player):
+		player = root.find_child("Player", true, false)
+	if finish_flag == null or not is_instance_valid(finish_flag):
+		finish_flag = root.find_child("FinishFlag", true, false) as Node2D
+
 func _on_player_respawned() -> void:
 	has_spawn_x = false
+	_update_level2_side(true)
+
+func _world_rect_to_local(world_rect: Rect2) -> Rect2:
+	var vp := get_viewport()
+	if vp == null:
+		return world_rect
+	var canvas_xform: Transform2D = vp.get_canvas_transform()
+	var top_left: Vector2 = (canvas_xform * world_rect.position) - get_global_transform_with_canvas().origin
+	var scale_vec: Vector2 = canvas_xform.get_scale()
+	return Rect2(top_left, world_rect.size * scale_vec)
+
+func _get_card_rect() -> Rect2:
+	_resolve_scene_nodes()
+	var lvl: int = GameManager.current_level if has_node("/root/GameManager") else 1
+
+	# Level 1: vast op het gebouw onder de finish
+	if lvl == 1 and finish_flag != null and is_instance_valid(finish_flag):
+		var world_pos := finish_flag.global_position + level1_offset_from_finish
+		return _world_rect_to_local(Rect2(world_pos, level1_world_size))
+
+	# Level 2: bovenin het scherm, start rechtsboven en wisselt halverwege naar linksboven
+	var k := minf(size.x, size.y)
+	var w := k * 0.45 * level2_card_scale
+	var h := k * 0.25 * level2_card_scale
+	var margin_x := k * 0.03
+	var top_y := size.y * level2_top_ratio
+	var right_x := size.x - margin_x - w
+	var left_x := margin_x
+	var eased_blend := smoothstep(0.0, 1.0, _side_blend)
+	var card_x := lerpf(right_x, left_x, eased_blend)
+	return Rect2(Vector2(card_x, top_y), Vector2(w, h))
+
+func _update_level2_side(snap: bool = false) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var start_x: float = player.spawn_position.x if ("spawn_position" in player) else spawn_x
+	var progress := 0.0
+	if finish_flag != null and is_instance_valid(finish_flag) and absf(finish_flag.global_position.x - start_x) > 10.0:
+		progress = inverse_lerp(start_x, finish_flag.global_position.x, player.global_position.x)
+	else:
+		var player_screen_x: float = player.get_global_transform_with_canvas().origin.x
+		progress = player_screen_x / maxf(size.x, 1.0)
+
+	# Kleine hysteresis (0.04) voorkomt heen-en-weer schieten als je precies op de grens staat
+	if not level2_on_left and progress >= level2_switch_progress:
+		level2_on_left = true
+	elif level2_on_left and progress <= level2_switch_progress - 0.04:
+		level2_on_left = false
+
+	if snap:
+		_side_blend = 1.0 if level2_on_left else 0.0
 
 func _want() -> bool:
 	if test_mode:
@@ -92,13 +179,16 @@ func _want() -> bool:
 
 func _process(delta: float) -> void:
 	clock += delta
+	_resolve_scene_nodes()
 	if player == null or not is_instance_valid(player):
 		return
 
-	if GameManager.current_level == 1 and (player.is_big_jump or player.level_finished):
+	# Verberg direct bij finish (in elk level) of bij de eerste grote sprong in Level 1
+	if player.level_finished or (GameManager.current_level == 1 and player.is_big_jump):
 		hide()
 		alpha_master = 0.0
 		return
+
 	var active_play: bool = player.has_started and not player.is_dead and not player.level_finished and not player.is_intro_playing
 	if active_play:
 		active_timer += delta
@@ -115,6 +205,11 @@ func _process(delta: float) -> void:
 				initial_move_switched = true
 				desired_stage = Stage.JUMP
 
+	if GameManager.current_level >= 2:
+		_update_level2_side(false)
+		var target_blend := 1.0 if level2_on_left else 0.0
+		_side_blend = move_toward(_side_blend, target_blend, delta * 3.2)
+
 	if desired_stage != shown_stage:
 		# Eerst rustig uitfaden voordat we van Move naar Jump (en terug) wisselen
 		alpha_master = move_toward(alpha_master, 0.0, delta * 4.5)
@@ -129,7 +224,10 @@ func _process(delta: float) -> void:
 			queue_redraw()
 		return
 
-	alpha_master = move_toward(alpha_master, 1.0 if _want() else 0.0, delta * 3.0)
+	# Tijdens het overglijden halverwege even iets transparanter zodat het niet afleidt
+	var transition_dim := 1.0 - 0.55 * sin(_side_blend * PI)
+	var target_alpha := (1.0 if _want() else 0.0) * transition_dim
+	alpha_master = move_toward(alpha_master, target_alpha, delta * 3.5)
 	modulate.a = alpha_master
 	visible = alpha_master > 0.01
 	if not visible:
@@ -244,7 +342,6 @@ func _text(s: String, rect: Rect2, font_size: int, color: Color, vcenter: bool =
 	var base := rect.position.y + font_size * 0.9
 	if vcenter:
 		base = rect.position.y + rect.size.y * 0.5 + font_size * 0.35
-	# Twee keer, 1 pixel verschoven: een beetje vetter
 	draw_string(font, Vector2(rect.position.x, base), s, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
 	draw_string(font, Vector2(rect.position.x + 0.8, base), s, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
 
@@ -309,7 +406,6 @@ func _draw_hand(tip: Vector2, u: float) -> void:
 	var fill := Color(0.97, 0.97, 1.0)
 	var edge := Color(0.04, 0.12, 0.22)
 	var bw := maxi(2, int(u * 0.09))
-	# wijsvinger, dan handpalm eroverheen, dan duim
 	_box(Rect2(tip.x - 0.2 * u, tip.y - 0.85 * u, 0.4 * u, 0.85 * u), fill, edge, bw, 0.2 * u)
 	_box(Rect2(tip.x - 0.5 * u, tip.y - 1.7 * u, 0.95 * u, 0.95 * u), fill, edge, bw, 0.28 * u)
 	var thumb := tip + Vector2(-0.52 * u, -1.05 * u)
@@ -317,14 +413,15 @@ func _draw_hand(tip: Vector2, u: float) -> void:
 	draw_circle(thumb, 0.2 * u, fill)
 
 func _draw() -> void:
-	var k := minf(size.x, size.y)
-	var w := k * 0.58
-	var h := k * 0.34
-	var card := Rect2(Vector2(k * 0.04, k * 0.17), Vector2(w, h))
+	var card := _get_card_rect()
+	var w := card.size.x
+	var h := card.size.y
+	if w <= 4.0 or h <= 4.0:
+		return
 	var cyan := Color(0.4, 0.95, 1.0)
 
 	# Kaart
-	_box(card, Color(0.02, 0.1, 0.17, 0.74), Color(cyan, 0.9), 3, h * 0.08)
+	_box(card, Color(0.02, 0.1, 0.17, 0.84), Color(cyan, 0.92), 3, h * 0.08)
 
 	if shown_stage == Stage.MOVE:
 		_draw_move_content(card, w, h, cyan)
@@ -429,7 +526,6 @@ func _draw_move_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 		_draw_keycap(rect_d, "D", press_r, 0.55)
 
 		u_hand = minf(0.6 * key_h, 0.12 * h)
-		# Hand glijdt soepel tussen D (rechts) en A (links)
 		var blend_x := 1.0 if t < M_LEFT_START - 0.15 else clampf(1.0 - (t - (M_LEFT_START - 0.15)) / 0.15, 0.0, 1.0)
 		var hx := lerpf(rect_a.position.x + rect_a.size.x * 0.55, rect_d.position.x + rect_d.size.x * 0.55, blend_x)
 		var active_p := maxf(press_l, press_r)
@@ -455,8 +551,8 @@ func _draw_jump_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 	var fig_a := fade_in * fade_out
 
 	# --- Podium rechts ---
-	var gx := card.position.x + 0.52 * w                 # waar het hologram staat
-	var y_g := card.position.y + 0.86 * h                # grondlijn
+	var gx := card.position.x + 0.52 * w
+	var y_g := card.position.y + 0.86 * h
 	var sx := card.position.x + 0.40 * w
 	var right := card.end.x - 6.0
 	var ledge_x := card.position.x + 0.80 * w
@@ -475,12 +571,12 @@ func _draw_jump_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 	draw_arc(Vector2.ZERO, 0.07 * w, 0.0, TAU, 32, Color(cyan, 0.5 * ring_a), 2.0, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# Positie van het hologram op de boog (u = 0 start, u = 1 geland op de richel)
+	# Positie van het hologram op de boog
 	var d := (card.position.x + 0.88 * w) - gx
 	var u := clampf((t - t_rel) / T_AIR, 0.0, 1.0)
 	var feet := Vector2(gx + d * u, y_g - h * (LEDGE * u + 4.0 * APEX * u * (1.0 - u)))
 
-	# Stippellijn: de boog tekent zich terwijl je vasthoudt
+	# Stippellijn
 	var dots_a := 1.0 - clampf((t - t_rel) / 0.3, 0.0, 1.0)
 	if t >= T_PRESS and dots_a > 0.0:
 		var shown := clampf((t - T_PRESS) / T_CHARGE, 0.0, 1.0)
@@ -491,7 +587,7 @@ func _draw_jump_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 			var dp := Vector2(gx + d * du, y_g - h * (LEDGE * du + 4.0 * APEX * du * (1.0 - du)))
 			draw_circle(dp, maxf(2.0, h * 0.013), Color(cyan, 0.9 * dots_a * fade_out))
 
-	# Hologram zelf (met af en toe een kleine glitch)
+	# Hologram zelf
 	var glitch := Vector2(4.0, 0.0) if fmod(clock, 1.9) < 0.06 else Vector2.ZERO
 	if fig_a > 0.0:
 		_draw_figure(feet + glitch, 0.40 * h / 74.0, fig_a)
@@ -520,20 +616,17 @@ func _draw_jump_content(card: Rect2, w: float, h: float, cyan: Color) -> void:
 		var key_rect := Rect2(lx, card.position.y + 0.25 * h, lw, key_h)
 		target = key_rect
 		_draw_keycap(key_rect, key_text, press, 0.5)
-		# Laadbalk
 		var bar := Rect2(lx, card.position.y + 0.54 * h, lw, 0.05 * h)
 		_box(bar, Color(0.04, 0.06, 0.1, 0.85), Color(1, 1, 1, 0.3), 1, bar.size.y * 0.5)
 		if p_charge > 0.02:
 			_box(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p_charge, bar.size.y - 2.0)), Color(1.0, 0.83, 0.18), Color(0, 0, 0, 0), 0, bar.size.y * 0.5)
 
-	# Tekst onder de toets
 	var caption := hold_text if t < t_rel else release_text
 	var cap_col := Color(1.0, 0.85, 0.2) if t < t_rel else Color(0.5, 1.0, 0.6)
 	_text(caption, Rect2(lx, card.position.y + 0.64 * h, lw, 0.14 * h), int(0.115 * h), cap_col)
 	if not mobile:
 		_draw_alt_keys(Rect2(lx, card.position.y + 0.81 * h, lw, 0.13 * h), int(0.092 * h), Color(1, 1, 1, 0.88), true)
 
-	# Hand: zweeft boven de toets, drukt hem in en houdt vast
 	var u_hand := minf(0.6 * target.size.y, 0.13 * h)
 	var hx := target.position.x + target.size.x * (0.5 if mobile else 0.72)
 	var hover_y := target.position.y - 0.3 * target.size.y + sin(clock * 4.0) * 0.05 * target.size.y
