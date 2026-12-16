@@ -1,6 +1,8 @@
 @tool
 extends Node2D
 
+var kleuren: LevelKleuren
+
 # Cirkelzaag die heen en weer over een rail rijdt. Aanraken = dood.
 # Snel: rail en zaagblad worden maar 1 keer getekend. Tijdens het spel wordt alleen de positie
 # verschoven en het blad gedraaid (geen queue_redraw per frame).
@@ -29,30 +31,32 @@ var rail: Node2D
 @onready var saw_sound: AudioStreamPlayer2D = $SawSound
 
 class Rail extends Node2D:
+	var kleuren: LevelKleuren
 	var lengte: Vector2
 	func _draw() -> void:
-		teken(self, lengte)
-	static func teken(ci: CanvasItem, l: Vector2) -> void:
-		ci.draw_line(Vector2.ZERO, l, Color(0.25, 0.25, 0.25), 10.0)
-		ci.draw_circle(Vector2.ZERO, 10.0, Color(0.2, 0.2, 0.2))
-		ci.draw_circle(l, 10.0, Color(0.2, 0.2, 0.2))
+		teken(self, lengte, kleuren)
+	static func teken(ci: CanvasItem, l: Vector2, pal: LevelKleuren = null) -> void:
+		ci.draw_line(Vector2.ZERO, l, pal.rail if pal else Color(0.25, 0.25, 0.25), 10.0)
+		ci.draw_circle(Vector2.ZERO, 10.0, (pal.axle if pal else Color("403957")))
+		ci.draw_circle(l, 10.0, (pal.axle if pal else Color("403957")))
 
 class Blad extends Node2D:
+	var kleuren: LevelKleuren
 	var radius: float
 	var teeth: int
 	func _draw() -> void:
-		teken(self, radius, teeth)
-	static func teken(ci: CanvasItem, r: float, n: int) -> void:
+		teken(self, radius, teeth, kleuren)
+	static func teken(ci: CanvasItem, r: float, n: int, pal: LevelKleuren = null) -> void:
 		var pts = PackedVector2Array()
 		for i in range(n):
 			var a = TAU * i / n
 			var a_next = TAU * (i + 1) / n
 			pts.append(Vector2(cos(a), sin(a)) * r * 0.78)
 			pts.append(Vector2(cos(a_next - 0.08), sin(a_next - 0.08)) * r)
-		ci.draw_colored_polygon(pts, Color(0.75, 0.77, 0.8))
-		ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.4, 0.42, 0.45), 4.0)
-		ci.draw_circle(Vector2.ZERO, r * 0.55, Color(0.62, 0.64, 0.68))
-		ci.draw_circle(Vector2.ZERO, r * 0.18, Color(0.2, 0.2, 0.2))
+		ci.draw_colored_polygon(pts, (pal.blade if pal else Color("FF5268")))
+		ci.draw_polyline(pts + PackedVector2Array([pts[0]]), (pal.rim if pal else Color("9A2450")), 3.5, true)
+		ci.draw_circle(Vector2.ZERO, r * 0.55, (pal.hub if pal else Color("FFE5D7")), true, -1, true)
+		ci.draw_circle(Vector2.ZERO, r * 0.18, (pal.axle if pal else Color("403957")))
 		for i in range(3):
 			var a = TAU * i / 3
 			ci.draw_circle(Vector2(cos(a), sin(a)) * r * 0.35, r * 0.06, Color(0.3, 0.3, 0.3))
@@ -65,10 +69,12 @@ func _ready() -> void:
 		return
 
 	rail = Rail.new()                    # eerst toevoegen = onder het zaagblad getekend
+	rail.kleuren = kleuren
 	rail.lengte = _axis() * distance
 	add_child(rail)
 
 	blade = Blad.new()
+	blade.kleuren = kleuren
 	blade.radius = radius
 	blade.teeth = teeth
 	add_child(blade)

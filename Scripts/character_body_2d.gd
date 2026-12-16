@@ -4,6 +4,15 @@ extends CharacterBody2D
 const Level_Complete_Panel: PackedScene = preload("res://Scenes/LevelComplete.tscn")
 const Palettes = preload("res://Scripts/palettes.gd")
 
+var eerste_sprong: bool = false
+var finish_marge: float = 105.0
+var finish_punt: Vector2 = Vector2.ZERO
+signal mooie_landing(flip: bool)
+var rust_tijd: float = 0.0
+var helm_tijd: float = 0.0
+var draai_start: float = 0.0
+var helm_wiebelt: bool = false
+var kleuren: LevelKleuren
 var result_canvas: CanvasLayer = null
 var result_popup: Control = null
 var level_finished: bool = false
@@ -57,6 +66,33 @@ var is_charging = false
 @export var launch_fly_time: float = 1.5
 var is_launched: bool = false
 var launch_timer: float = 0.0
+
+# --- Trampoline (Scripts/trampoline.gd) ---
+@export_group("Trampoline")
+# Zwaartekracht tijdens een trampolinesprong zwaarder: zelfde hoogte, maar sneller omhoog en
+# weer terug (geen zweefgevoel). De trampoline geeft alleen de hoogte door; de kracht rekent
+# deze klasse uit, zodat hoogte en zwaartekracht altijd bij elkaar passen.
+@export var spring_gravity_scale: float = 1.6
+# Tijdens een trampolinesprong stuur je maar een beetje bij (net als bij een grote sprong): de
+# sprong gaat recht omhoog, dus je blijft bij de ster boven de mat en landt op het dak van
+# TRAMPING-DAK. Zonder dit schiet je met de gewone luchtsnelheid (500 px/s) overal voorbij.
+@export var spring_air_speed: float = 0.4      # deel van move_speed dat je in de lucht haalt
+@export var spring_air_control: float = 0.5    # deel van air_acceleration waarmee je bijstuurt
+var is_springing: bool = false
+var spring_timer: float = 0.0
+
+# --- Hulp bij het landen op een rand ---
+# Land je precies op de hoek van een smal platform (pilaar, richel, liftje), dan steekt er maar een
+# paar px grond onder je voeten. Je staat dan wel, maar zodra je een richting vasthoudt stuitert de
+# auto-hop je er meteen weer af en glijd je langs de zijkant naar beneden. Daarom kijken we bij de
+# landing of er links of rechts van je voeten nog grond is: is het er maar aan één kant, dan zetten
+# we je een klein zetje die kant op en gaat de vaart er even uit. Dat gebeurt alleen op het moment
+# van landen, dus je plakt nergens aan vast.
+@export var rand_hulp_afstand: float = 15.0    # px naast de voeten waar we kijken
+@export var rand_hulp_duw: float = 11.0        # px zetje naar de kant waar grond is
+@export var rand_hulp_demp: float = 0.35       # hoeveel van je vaart je overhoudt bij zo'n landing
+@export var rand_hulp_settel: float = 0.24     # s: zo lang geen auto-hop na zo'n landing
+var _settel: float = 0.0
 
 # --- Rotation State ---
 var angle: float = 0.0
@@ -241,6 +277,18 @@ func _is_sound_playing(prop_name: String) -> bool:
 	return p != null and p.playing
 
 
+func begin_rit() -> void:
+	is_intro_playing = true
+	camera_node.pan_speed = 0.70
+	camera_node.play_finish_preview(_klaar_voor_start)
+
+func _klaar_voor_start() -> void:
+	is_intro_playing = false
+	has_seen_intro = true
+	has_started = true
+	if has_node("/root/PokiSDK"):
+		get_node("/root/PokiSDK").call("gameplayStart")
+
 func _input(event):
 	if level_finished or Engine.is_editor_hint():
 		return
@@ -249,6 +297,8 @@ func _input(event):
 		pause_game()
 		return
 
+	if kleuren and event is InputEventKey and event.keycode == KEY_C:
+		return
 	var is_key_press = event is InputEventKey and event.pressed and not event.echo
 	var is_click = event is InputEventMouseButton and event.pressed
 	var is_touch = event is InputEventScreenTouch and event.pressed
@@ -298,6 +348,31 @@ func _spawn_pogo_cloud(burst_config: Dictionary) -> void:
 	get_node("/root/Spark").call("burst", feet_pos, burst_config)
 
 
+# Feest bij de finishvlag: drie wolkjes confetti vanaf de vlag. De level-popup komt pas ~0,4 s
+# later, dus dit is goed te zien - de finish voelt zo als een feestje in plaats van een knop.
+func _vier_finish() -> void:
+	if not has_node("/root/Spark"):
+		return
+	var vlag: Node2D = null
+	if get_tree() and get_tree().current_scene:
+		vlag = get_tree().current_scene.get_node_or_null("FinishFlag") as Node2D
+	var plek: Vector2 = (vlag.global_position + Vector2(24.0, -110.0)) if vlag != null else global_position
+	var confetti: Array = [Color(1.0, 0.85, 0.25), Color(0.30, 0.80, 1.0), Color(1.0, 0.45, 0.55)]
+	for i in 3:
+		get_node("/root/Spark").call("burst", plek + Vector2(randf_range(-45.0, 60.0), randf_range(-40.0, 20.0)), {
+			"amount": 24,
+			"color": confetti[i],
+			"color2": Color(1, 1, 1, 0.0),
+			"speed": 220.0,
+			"lifetime": 1.1,
+			"size": 6.0,
+			"gravity": 320.0,
+			"damping": 1.6,
+			"spread": PI * 2.0,
+			"direction": -PI / 2.0
+		})
+
+
 # Alleen true als echt de punt van de pogostick op de grond staat (voorkomt zweven aan randen)
 func _is_pogo_tip_on_floor() -> bool:
 	if not is_on_floor():
@@ -313,6 +388,16 @@ func _is_pogo_tip_on_floor() -> bool:
 
 
 func _physics_process(delta):
+	if not Engine.is_editor_hint() and kleuren and not is_dead and not level_finished:
+		if is_intro_playing and (Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right") or Input.is_action_pressed("charge_jump")):
+			camera_node.sla_over()
+			_klaar_voor_start()
+		helm_tijd = maxf(0.0, helm_tijd - delta)
+		if is_intro_playing or (has_started and is_on_floor() and absf(velocity.x) < 1 and not is_charging):
+			rust_tijd += delta
+			queue_redraw()
+		else:
+			rust_tijd = 0.0
 	if has_started and not is_dead:
 		level_timer += delta
 
@@ -325,6 +410,9 @@ func _physics_process(delta):
 
 	if needs_redraw:
 		queue_redraw()
+
+	if _settel > 0.0:
+		_settel -= delta
 
 	if Engine.is_editor_hint():
 		return
@@ -342,12 +430,13 @@ func _physics_process(delta):
 	var tip_on_floor := _is_pogo_tip_on_floor()
 	var wants_charge = Input.is_action_pressed("charge_jump") and (is_charging or tip_on_floor)
 
-	# 1. Gravity
+	# 1. Gravity (extra zwaar tijdens een trampolinesprong)
 	if not is_on_floor():
-		velocity.y += gravity * delta
+		velocity.y += gravity * (spring_gravity_scale if is_springing else 1.0) * delta
 
 	# 2. Automatic small hop (alleen als de punt van de pogostick op de vloer staat)
-	if tip_on_floor and velocity.y >= 0 and not wants_charge:
+	#    Niet meteen na een landing op een rand: dan wil je eerst even staan.
+	if tip_on_floor and velocity.y >= 0 and not wants_charge and _settel <= 0.0:
 		if just_released_charge:
 			just_released_charge = false
 		elif direction != 0:
@@ -375,6 +464,13 @@ func _physics_process(delta):
 		velocity.x = move_toward(velocity.x, 0, ground_friction * delta)
 		if direction != 0:
 			is_facing_right = direction > 0
+	elif is_springing:
+		# Trampolinesprong: recht omhoog met een beetje bijsturen
+		if direction != 0:
+			velocity.x = move_toward(velocity.x, direction * move_speed * spring_air_speed, air_acceleration * spring_air_control * delta)
+			is_facing_right = direction > 0
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, air_friction * delta)
 	elif is_big_jump:
 		if direction != 0:
 			velocity.x = move_toward(velocity.x, direction * move_speed, air_acceleration * big_jump_air_control * delta)
@@ -387,8 +483,10 @@ func _physics_process(delta):
 		var friction = ground_friction if is_on_floor() else air_friction
 		velocity.x = move_toward(velocity.x, 0, friction * delta)
 
-	# 4. Rotation
-	if is_big_jump:
+	# In de eerste les mag je rechts vasthouden zonder over de kop te gaan.
+	if is_big_jump and eerste_sprong:
+		angle = lerp_angle(angle, direction * 0.10, 1.0 - exp(-14.0 * delta))
+	elif is_big_jump:
 		if direction != 0:
 			angular_vel = move_toward(angular_vel, direction * max_spin_speed, spin_acceleration * delta)
 		else:
@@ -397,7 +495,7 @@ func _physics_process(delta):
 	else:
 		var target = 0.0
 		if wants_charge:
-			target = direction * deg_to_rad(aim_max_angle_deg)
+			target = direction * deg_to_rad(24.0 if eerste_sprong else aim_max_angle_deg)
 		else:
 			target = clamp(velocity.x / move_speed, -1.0, 1.0) * 0.18
 		angle = lerp_angle(angle, target, 1.0 - exp(-14.0 * delta))
@@ -431,6 +529,7 @@ func _physics_process(delta):
 		charge_changed.emit(0.0)
 		visual_stretch = -0.4
 		squash = -0.2
+		draai_start = angle
 		is_big_jump = true
 		angular_vel = 0.0
 
@@ -467,6 +566,12 @@ func _physics_process(delta):
 	_update_terrain_collision()
 	move_and_slide()
 
+	# Trampolinesprong voorbij zodra je weer staat (vangnet: na 5 s hoe dan ook)
+	if is_springing:
+		spring_timer += delta
+		if (is_on_floor() and velocity.y >= 0.0) or spring_timer > 5.0:
+			is_springing = false
+
 	var on_floor_now = is_on_floor()
 	if on_floor_now and not was_on_floor:
 		_on_land()
@@ -477,7 +582,16 @@ func _physics_process(delta):
 
 	_update_all_collisions()
 	check_trap_collision()
+	if kleuren and not is_dead and _landt_op_finish():
+		_voltooi_level()
 	queue_redraw()
+
+# Alleen de echte pogodop op de gemarkeerde vloer onder de paal telt.
+func _landt_op_finish() -> bool:
+	if not is_on_floor() or is_launched or is_springing or not has_started:
+		return false
+	var punt: Vector2 = to_global(_get_pose_data().origin)
+	return absf(punt.x - finish_punt.x) <= finish_marge and absf(punt.y - finish_punt.y) <= 5.0 and _is_pogo_tip_on_floor()
 
 
 # Wordt aangeroepen door de wreckingball
@@ -486,6 +600,7 @@ func launch(launch_velocity: Vector2) -> void:
 		return
 	is_launched = true
 	launch_timer = 0.0
+	is_springing = false
 	is_charging = false
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
@@ -496,9 +611,91 @@ func launch(launch_velocity: Vector2) -> void:
 	_play_sound("pogostick_sound")
 
 
+# Wordt door de trampoline aangeroepen (Scripts/trampoline.gd): schiet de speler recht omhoog
+# zodat zijn voeten precies hoogte_px boven de mat uitkomen (daar hangt de geheime blauwe ster).
+func spring(hoogte_px: float) -> void:
+	if is_dead or level_finished or not has_started:
+		return
+
+	var zwaarte: float = gravity * spring_gravity_scale
+	if kleuren:
+		velocity.x = clampf(velocity.x, -move_speed * spring_air_speed, move_speed * spring_air_speed)
+	velocity.y = -sqrt(2.0 * zwaarte * maxf(hoogte_px, 70.0))
+	is_springing = true
+	spring_timer = 0.0
+	is_launched = false
+
+	# Zelfde houding als een grote sprong: tollen en een beetje bijsturen in de lucht
+	is_charging = false
+	just_released_charge = false
+	current_jump_charge = 0.0
+	charge_changed.emit(0.0)
+	_stop_sound("charge_sound")
+	_stop_sound("charge_loop_sound")
+	draai_start = angle
+	is_big_jump = true
+	angular_vel = 0.0
+	visual_stretch = -0.5
+	squash = -0.3
+
+	_spawn_pogo_cloud({
+		"amount": 14,
+		"color": Color(1.0, 1.0, 1.0, 0.9),
+		"color2": Color(0.9, 0.85, 0.75, 0),
+		"speed": 150.0,
+		"lifetime": 0.4,
+		"size": 6.0,
+		"gravity": 260.0,
+		"damping": 5.0,
+		"spread": PI * 0.9,
+		"direction": PI / 2.0
+	})
+
+
+# Kijkt of er links en rechts van je voeten grond is. Is het er maar aan één kant, dan sta je op de
+# rand van een platform: een zetje die kant op zet je stevig neer. Alleen bij het landen.
+func _hulp_op_rand() -> void:
+	var grond_y := 0.0
+	var gevonden := false
+	for i in get_slide_collision_count():
+		var col := get_slide_collision(i)
+		if col.get_normal().y < -0.7:
+			grond_y = col.get_position().y
+			gevonden = true
+			break
+	if not gevonden:
+		return
+	# Net onder het contactpunt kijken: daar is de grond zelf (er 3 px boven is nog lucht)
+	var links := _grond_onder(Vector2(global_position.x - rand_hulp_afstand, grond_y + 4.0))
+	var rechts := _grond_onder(Vector2(global_position.x + rand_hulp_afstand, grond_y + 4.0))
+	if links == rechts:
+		return
+	global_position.x += rand_hulp_duw if rechts else -rand_hulp_duw
+	velocity.x *= rand_hulp_demp
+	# Even geen auto-hop: anders stuitert de speler meteen weer weg van de rand die hij net raakte
+	_settel = rand_hulp_settel
+	reset_physics_interpolation()
+
+
+# Is hier iets om op te staan? (een puntje net onder de vloer van het contact)
+func _grond_onder(punt: Vector2) -> bool:
+	var vraag := PhysicsPointQueryParameters2D.new()
+	vraag.position = punt
+	vraag.collision_mask = collision_mask
+	vraag.collide_with_areas = false
+	vraag.collide_with_bodies = true
+	return not get_world_2d().direct_space_state.intersect_point(vraag, 1).is_empty()
+
+
+# Wordt door een checkpoint aangeroepen (Scripts/checkpoint.gd): vanaf nu kom je hier terug als je
+# doodgaat. De sterren die je al gepakt hebt blijven staan (zie level_generator.gd _reset_sterren).
+func zet_checkpoint(punt: Vector2) -> void:
+	spawn_position = punt
+
+
 func _launched_physics(delta: float) -> void:
 	launch_timer += delta
-	velocity.y += gravity * launch_gravity_scale * delta
+	velocity.y += gravity * (1.0 if kleuren and launch_timer > launch_fly_time else launch_gravity_scale) * delta
 	angle += sign(velocity.x) * 15.0 * delta
 	pivot_blend = 1.0
 	tuck = 1.0
@@ -510,7 +707,10 @@ func _launched_physics(delta: float) -> void:
 		die(get_wall_normal())
 		return
 
-	if launch_timer > launch_fly_time:
+	if kleuren and is_on_floor():
+		die(Vector2.UP)
+		return
+	if not kleuren and launch_timer > launch_fly_time:
 		die()
 		return
 
@@ -518,6 +718,11 @@ func _launched_physics(delta: float) -> void:
 
 
 func _on_land() -> void:
+	if helm_wiebelt:
+		helm_tijd = 0.36
+	if kleuren and is_big_jump and absf(wrapf(angle,-PI,PI)) <= deg_to_rad(15.0) and _is_pogo_tip_on_floor():
+		mooie_landing.emit(absf(angle-draai_start) >= TAU - deg_to_rad(20.0))
+	_hulp_op_rand()
 	squash = 0.25 if is_big_jump else 0.15
 	var world_feet_pos := global_position + Vector2(0, feet_y)
 
@@ -678,9 +883,10 @@ func _update_part_hitboxes() -> void:
 	# 11: Hoofd
 	_set_capsule_segment(11, p.head, p.head, 5.6 * S * f, o, angle, scl)
 	# 12: Gele helm-koepel
-	_set_capsule_segment(12, p.head + Vector2(-2.0, -3.0), p.head + Vector2(2.0, -3.0), 4.3 * S * f, o, angle, scl)
+	var helm: Vector2 = p.head + Vector2(0,-2.8 if kleuren else 0.0)
+	_set_capsule_segment(12, helm + Vector2(-2.0, -3.0), helm + Vector2(2.0, -3.0), 4.3 * S * f, o, angle, scl)
 	# 13: Gele helmklep (voorste puntje vergevend ingekort)
-	_set_capsule_segment(13, p.head + Vector2(-5.5, 0.5), p.head + Vector2(7.5, 0.5), 1.1 * S * f, o, angle, scl)
+	_set_capsule_segment(13, helm + Vector2(-5.5, 0.5), helm + Vector2(7.5, 0.5), 1.1 * S * f, o, angle, scl)
 
 
 func _update_all_collisions() -> void:
@@ -700,20 +906,30 @@ func _draw():
 
 	var p := _get_pose_data()
 	var S: float = p.S
-	var col_black = Color(0.05, 0.05, 0.05)
-	var col_metal = Color(0.72, 0.72, 0.78)
-	var col_dark = Color(0.25, 0.05, 0.05)
-	var col_spring = Color(0.85, 0.15, 0.15)
-	var col_helmet = Color(1.0, 0.85, 0.0)
+	var col_black: Color = kleuren.body if kleuren else Color("171932")
+	var col_metal: Color = kleuren.metal if kleuren else Color("426087")
+	var col_dark: Color = kleuren.casing if kleuren else Color("942C59")
+	var col_spring: Color = kleuren.spring if kleuren else Color("FF5162")
+	var col_helmet: Color = kleuren.helmet if kleuren else Color("FFCB20")
 
-	draw_set_transform(p.origin, angle, p.scl)
+	# Visueel stuiteren: de echte dop blijft beschikbaar voor opladen en checkpoints.
+	var veer: float = sin(rust_tijd * 5.2)
+	var sprong: float = 18.0 * veer * veer
+	draw_set_transform(p.origin - Vector2(0,sprong), angle, p.scl)
 
 	var spring_bot: Vector2 = p.spring_bot
 	var spring_top: Vector2 = p.spring_top
 	var handle: Vector2 = p.handle
 	var footrest: Vector2 = p.footrest
 
-	draw_line(Vector2(0, -4), spring_bot, col_metal, 3.0)
+	# Een lichte silhouetrand achter de hele houding; de botsvlakken blijven gelijk.
+	for deel in [[p.shoulder,p.hip], [p.hip,p.knee], [p.knee,p.foot], [p.shoulder,p.elbow], [p.elbow,p.hand], [handle,Vector2(0,-4)], [handle + Vector2(-7,0),handle + Vector2(6,0)]]:
+		draw_line(deel[0], deel[1], kleuren.outline if kleuren else Color.WHITE, 9.0, true)
+		for punt in deel:
+			draw_circle(punt, 4.5, kleuren.outline if kleuren else Color.WHITE, true, -1, true)
+	draw_line(spring_bot, spring_top, kleuren.outline if kleuren else Color.WHITE, 12, true)
+	draw_circle(p.head + Vector2(0,-1.7 if kleuren else 0.0), 10.1, kleuren.outline if kleuren else Color.WHITE, true, -1, true)
+	draw_line(Vector2(0, -4), spring_bot, col_metal, 3.6, true)
 	draw_rect(Rect2(-3.5, -4, 7, 4), col_black)
 	draw_line(handle, spring_top, col_metal, 3.0)
 
@@ -731,7 +947,7 @@ func _draw():
 	draw_circle(handle + Vector2(6, 0), 1.8, col_black)
 	draw_line(footrest + Vector2(-6, 0), footrest + Vector2(6, 0), col_metal, 3.0)
 
-	var t = 4.5
+	var t: float = 5.4
 	var limbs = [
 		[p.shoulder, p.hip],
 		[p.hip, p.knee],
@@ -741,20 +957,28 @@ func _draw():
 	]
 
 	for l in limbs:
-		draw_line(l[0], l[1], col_black, t)
-		draw_circle(l[0], t / 2.0, col_black)
-		draw_circle(l[1], t / 2.0, col_black)
+		draw_line(l[0], l[1], col_black, t, true)
+		draw_circle(l[0], t / 2.0, col_black, true, -1, true)
+		draw_circle(l[1], t / 2.0, col_black, true, -1, true)
 
 	var head: Vector2 = p.head
-	draw_circle(head, 6.0, col_black)
+	draw_circle(head, 6.8, col_black, true, -1, true)
 
-	var pts = PackedVector2Array()
+	if kleuren:
+		head.y -= 2.8
+	if helm_wiebelt:
+		var wiebel: float = sin(helm_tijd*33.0)*helm_tijd
+		head.y -= absf(wiebel)*4.0
+		head.x += wiebel*2.0
+	var pts: PackedVector2Array = PackedVector2Array()
 	for i in range(13):
 		var a = PI + PI * i / 12.0
 		pts.append(head + Vector2(cos(a), sin(a)) * 7.5 + Vector2(0, 0.5))
 
+	draw_polyline(pts, Color("DE7519"), 1.8, true)
 	draw_colored_polygon(pts, col_helmet)
-	draw_line(head + Vector2(-8, 0.5), head + Vector2(11, 0.5), col_helmet, 2.5)
+	draw_arc(head, 5.4, 3.75, 4.56, 10, Color("FFF6AF"), 1.7, true)
+	draw_line(head + Vector2(-8, 0.5), head + Vector2(11, 0.5), col_helmet, 2.8, true)
 
 	if Engine.is_editor_hint() and show_collision_guide:
 		for i in range(_hitbox_shapes.size()):
@@ -814,6 +1038,7 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	is_charging = false
 	is_big_jump = false
 	is_launched = false
+	is_springing = false
 	PokiEvents.player_died()
 
 	_stop_sound("charge_sound")
@@ -852,12 +1077,15 @@ func respawn() -> void:
 	is_charging = false
 	is_big_jump = false
 	is_launched = false
+	is_springing = false
+	spring_timer = 0.0
 	current_jump_charge = 0.0
 	angle = 0.0
 	angular_vel = 0.0
 	pivot_blend = 0.0
 	tuck = 0.0
 	was_on_floor = false
+	_settel = 0.0
 	visual_stretch = 0.0
 	squash = 0.0
 	charge_changed.emit(0.0)
@@ -868,16 +1096,24 @@ func respawn() -> void:
 		$DeathEffect.hide_effect()
 
 	has_started = false
+	if kleuren:
+		_klaar_voor_start()
 	queue_redraw()
 	respawned.emit()
 
 
 func _on_finish_button_body_entered(body: Node2D) -> void:
-	if body != self and not body is CharacterBody2D or level_finished:
+	if kleuren or (body != self and not body is CharacterBody2D) or level_finished:
+		return
+	_voltooi_level()
+
+func _voltooi_level() -> void:
+	if level_finished or is_dead:
 		return
 
 	level_finished = true
 	_play_sound("victory_sound")
+	_vier_finish()
 
 	has_started = false
 	velocity = Vector2.ZERO
@@ -923,7 +1159,7 @@ func show_level_complete_popup(earned_stars: int) -> void:
 	result_popup = Level_Complete_Panel.instantiate()
 	result_popup.process_mode = Node.PROCESS_MODE_ALWAYS
 	result_canvas.add_child(result_popup)
-	Palettes.kleur_popup(result_popup, Palettes.voor_level(GameManager.current_level))
+	Palettes.kleur_popup(result_popup, kleuren.ui() if kleuren else Palettes.voor_level(GameManager.current_level))
 
 	await get_tree().process_frame
 	await get_tree().process_frame

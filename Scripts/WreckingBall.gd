@@ -1,6 +1,8 @@
 @tool
 extends Node2D
 
+var kleuren: LevelKleuren
+
 # Slingerende sloopkogel. Raakt hij de speler, dan wordt die weggelanceerd.
 
 @export var chain_length: float = 455.0   # Lengte van de ketting
@@ -56,11 +58,14 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var ball_pos = Vector2(0, chain_length)
+	if kleuren:
+		for i in range(1, 6):
+			draw_circle(ball_pos, ball_radius + i * 5, Color(kleuren.glow, 0.12 * kleuren.glow.a), true, -1, true)
 	# Het ophangpunt hangt aan het loopkatje van een kraan (getekend in construction_background.gd)
-	draw_line(Vector2.ZERO, ball_pos, Color(0.4, 0.4, 0.4), 10.0)               # Ketting
+	draw_line(Vector2.ZERO, ball_pos, kleuren.chain if kleuren else Color(0.4, 0.4, 0.4), 10.0)               # Ketting
 	draw_circle(Vector2.ZERO, 12.0, Color(0.2, 0.2, 0.2))                        # Ophangpunt
-	draw_circle(ball_pos, ball_radius, Color(0.15, 0.15, 0.15))                 # Kogel
-	draw_circle(ball_pos, ball_radius, Color(0.3, 0.3, 0.3), false, 8.0)        # Rand
+	draw_circle(ball_pos, ball_radius, (kleuren.ball if kleuren else Color("423861")), true, -1, true)                 # Kogel
+	draw_circle(ball_pos, ball_radius, (kleuren.ball_edge if kleuren else Color("FF5068")), false, 10.0, true)        # Rand
 	draw_circle(ball_pos + Vector2(-ball_radius, -ball_radius) * 0.35, ball_radius * 0.2, Color(1, 1, 1, 0.25))  # Glans
 
 func _on_ball_hit(body: Node2D) -> void:
