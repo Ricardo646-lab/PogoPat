@@ -970,7 +970,8 @@ func _physics_process(delta):
 			_set_grounded_pose(angle, next_pivot)
 		else:
 			pivot_blend = next_pivot
-
+			
+	_update_max_jump_particles_transform()
 	_update_all_collisions()
 	_update_landing_shadow()
 	queue_redraw()
