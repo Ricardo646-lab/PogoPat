@@ -1,5 +1,9 @@
 extends Control
 
+# Alle vormen gaan in een lijst driehoeken: 1 draw call (zie Scripts/gebakken_vormen.gd).
+const GebakkenVormenScript = preload("res://Scripts/gebakken_vormen.gd")
+var _d := GebakkenVormenScript.Driehoeken.new()
+
 # Touch-besturing voor telefoon/tablet en touchscreen-pc's:
 #   - joystick vast linksonder: analoog links/rechts (half duwen = langzamer en kleinere mikhoek)
 #   - springknop rechtsonder: ingedrukt houden = opladen, loslaten = springen. Laadring rond de knop.
@@ -143,22 +147,23 @@ func _draw() -> void:
 	var a = _alpha(joy_touch != -1)
 	var jc = _joy_centrum()
 	var jr = k * JOY_STRAAL
-	draw_circle(jc, jr, Color(1, 1, 1, 0.22 * a))
-	draw_arc(jc, jr, 0, TAU, 48, Color(wit, a), max(2.0, k * 0.008), true)
+	_d.cirkel(jc, jr, Color(1, 1, 1, 0.22 * a))
+	_d.boog(jc, jr, 0, TAU, 48, Color(wit, a), max(2.0, k * 0.008), true)
 	for kant in [-1.0, 1.0]:
 		var punt = jc + Vector2(kant * jr * 0.82, 0)
 		var basis = jc + Vector2(kant * jr * 0.62, 0)
-		draw_colored_polygon(PackedVector2Array([punt, basis + Vector2(0, -jr * 0.14), basis + Vector2(0, jr * 0.14)]), Color(wit, a))
-	draw_circle(jc + Vector2(joy_x * jr, 0), jr * 0.45, Color(wit, min(1.0, a + 0.1)))
+		_d.poly(PackedVector2Array([punt, basis + Vector2(0, -jr * 0.14), basis + Vector2(0, jr * 0.14)]), Color(wit, a))
+	_d.cirkel(jc + Vector2(joy_x * jr, 0), jr * 0.45, Color(wit, min(1.0, a + 0.1)))
 
 	# Springknop met pijl omhoog en laadring
 	a = _alpha(knop_touch != -1)
 	var kc = _knop_centrum()
 	var kr = k * KNOP_STRAAL
-	draw_circle(kc, kr, Color(1, 1, 1, (0.35 if knop_touch != -1 else 0.22) * a))
-	draw_arc(kc, kr, 0, TAU, 40, Color(wit, a), max(2.0, k * 0.008), true)
+	_d.cirkel(kc, kr, Color(1, 1, 1, (0.35 if knop_touch != -1 else 0.22) * a))
+	_d.boog(kc, kr, 0, TAU, 40, Color(wit, a), max(2.0, k * 0.008), true)
 	var pijl = kr * 0.45
-	draw_colored_polygon(PackedVector2Array([kc + Vector2(0, -pijl), kc + Vector2(pijl * 0.8, 0), kc + Vector2(-pijl * 0.8, 0)]), Color(wit, a))
-	draw_rect(Rect2(kc + Vector2(-pijl * 0.3, 0), Vector2(pijl * 0.6, pijl * 0.8)), Color(wit, a))
+	_d.poly(PackedVector2Array([kc + Vector2(0, -pijl), kc + Vector2(pijl * 0.8, 0), kc + Vector2(-pijl * 0.8, 0)]), Color(wit, a))
+	_d.rect(Rect2(kc + Vector2(-pijl * 0.3, 0), Vector2(pijl * 0.6, pijl * 0.8)), Color(wit, a))
 	if lading > 0.0:
-		draw_arc(kc, kr + k * 0.015, -PI / 2, -PI / 2 + TAU * lading, 48, Color(1.0, 0.85, 0.2, 0.95), k * 0.018, true)
+		_d.boog(kc, kr + k * 0.015, -PI / 2, -PI / 2 + TAU * lading, 48, Color(1.0, 0.85, 0.2, 0.95), k * 0.018, true)
+	_d.teken(get_canvas_item())

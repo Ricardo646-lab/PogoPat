@@ -1481,21 +1481,30 @@ func _update_all_collisions() -> void:
 	_update_part_hitboxes()
 
 
+# Pat wordt elk frame getekend. Alle vormen gaan in een lijst driehoeken (Scripts/gebakken_vormen.gd),
+# zodat Pat 1-2 draw calls kost in plaats van ~80 (elke antialiased lijn/cirkel was er een).
+var _tekenlijst := GebakkenVormenScript.Driehoeken.new()
+const GebakkenVormenScript = preload("res://Scripts/gebakken_vormen.gd")
+
 func _draw():
+	var d := _tekenlijst
 	for crack in active_cracks:
 		var alpha: float = clampf(crack.life, 0.0, 1.0)
 		var local_origin := to_local(crack.world_pos)
 		for seg in crack.segments:
-			draw_line(local_origin + seg[0], local_origin + seg[1], Color(0.1, 0.1, 0.12, alpha), 2.5)
+			d.lijn(local_origin + seg[0], local_origin + seg[1], Color(0.1, 0.1, 0.12, alpha), 2.5)
 
 	if is_dead:
+		d.teken(get_canvas_item())
 		return
 
 	# Subtiele landings-schaduw recht onder Pat zodat je op smalle platforms kunt mikken
 	if _has_landing_shadow and show_landing_shadow:
 		var shadow_local := to_local(_landing_shadow_world)
 		var half_w: float = lerpf(8.0, 18.0, _landing_shadow_alpha)
-		draw_line(shadow_local + Vector2(-half_w, -1.0), shadow_local + Vector2(half_w, -1.0), Color(0.05, 0.08, 0.12, _landing_shadow_alpha), 3.5)
+		d.lijn(shadow_local + Vector2(-half_w, -1.0), shadow_local + Vector2(half_w, -1.0), Color(0.05, 0.08, 0.12, _landing_shadow_alpha), 3.5)
+	# Scheurtjes en schaduw staan in wereldhoeken: eerst tekenen, dan pas Pat zelf draaien
+	d.teken(get_canvas_item())
 
 	var p := _get_pose_data()
 	var S: float = p.S
@@ -1518,28 +1527,28 @@ func _draw():
 	# Een lichte silhouetrand achter de hele houding; de botsvlakken blijven gelijk.
 	var outline_col: Color = kleuren.outline if kleuren else Color.WHITE
 	for deel in [[p.shoulder, p.hip], [p.hip, p.knee], [p.knee, p.foot], [p.shoulder, p.elbow], [p.elbow, p.hand], [handle, Vector2(0, -4)], [handle + Vector2(-7, 0), handle + Vector2(6, 0)]]:
-		draw_line(deel[0], deel[1], outline_col, 7.2, true)
+		d.lijn(deel[0], deel[1], outline_col, 7.2, true)
 		for punt in deel:
-			draw_circle(punt, 3.6, outline_col, true, -1, true)
-	draw_line(spring_bot, spring_top, outline_col, 10.0, true)
-	draw_circle(p.head + Vector2(0, -1.7 if kleuren else 0.0), 8.8, outline_col, true, -1, true)
-	draw_line(Vector2(0, -4), spring_bot, col_metal, 3.6, true)
-	draw_rect(Rect2(-3.5, -4, 7, 4), col_black)
-	draw_line(handle, spring_top, col_metal, 3.0)
+			d.cirkel(punt, 3.6, outline_col, true)
+	d.lijn(spring_bot, spring_top, outline_col, 10.0, true)
+	d.cirkel(p.head + Vector2(0, -1.7 if kleuren else 0.0), 8.8, outline_col, true)
+	d.lijn(Vector2(0, -4), spring_bot, col_metal, 3.6, true)
+	d.rect(Rect2(-3.5, -4, 7, 4), col_black)
+	d.lijn(handle, spring_top, col_metal, 3.0)
 
 	var spring_h: float = spring_bot.y - spring_top.y
-	draw_rect(Rect2(-4, spring_top.y, 8, spring_h), col_dark)
+	d.rect(Rect2(-4, spring_top.y, 8, spring_h), col_dark)
 
 	var coils := 9
 	for i in range(coils):
 		var y0: float = spring_top.y + spring_h * (float(i) / coils)
 		var y1: float = y0 + spring_h / coils * 0.7
-		draw_line(Vector2(-3.5, y1), Vector2(3.5, y0), col_spring, 2.0)
+		d.lijn(Vector2(-3.5, y1), Vector2(3.5, y0), col_spring, 2.0)
 
-	draw_line(handle + Vector2(-7, 0), handle + Vector2(6, 0), col_metal, 3.0)
-	draw_circle(handle + Vector2(-7, 0), 1.8, col_black)
-	draw_circle(handle + Vector2(6, 0), 1.8, col_black)
-	draw_line(footrest + Vector2(-6, 0), footrest + Vector2(6, 0), col_metal, 3.0)
+	d.lijn(handle + Vector2(-7, 0), handle + Vector2(6, 0), col_metal, 3.0)
+	d.cirkel(handle + Vector2(-7, 0), 1.8, col_black)
+	d.cirkel(handle + Vector2(6, 0), 1.8, col_black)
+	d.lijn(footrest + Vector2(-6, 0), footrest + Vector2(6, 0), col_metal, 3.0)
 
 	var t: float = 5.4
 	var limbs = [
@@ -1551,12 +1560,12 @@ func _draw():
 	]
 
 	for l in limbs:
-		draw_line(l[0], l[1], col_black, t, true)
-		draw_circle(l[0], t / 2.0, col_black, true, -1, true)
-		draw_circle(l[1], t / 2.0, col_black, true, -1, true)
+		d.lijn(l[0], l[1], col_black, t, true)
+		d.cirkel(l[0], t / 2.0, col_black, true)
+		d.cirkel(l[1], t / 2.0, col_black, true)
 
 	var head: Vector2 = p.head
-	draw_circle(head, 6.8, col_black, true, -1, true)
+	d.cirkel(head, 6.8, col_black, true)
 
 	if kleuren:
 		head.y -= 2.8
@@ -1569,10 +1578,11 @@ func _draw():
 		var a: float = PI + PI * i / 12.0
 		pts.append(head + Vector2(cos(a), sin(a)) * 7.5 + Vector2(0, 0.5))
 
-	draw_polyline(pts, Color("DE7519"), 1.8, true)
-	draw_colored_polygon(pts, col_helmet)
-	draw_arc(head, 5.4, 3.75, 4.56, 10, Color("FFF6AF"), 1.7, true)
-	draw_line(head + Vector2(-8, 0.5), head + Vector2(11, 0.5), col_helmet, 2.8, true)
+	d.polylijn(pts, Color("DE7519"), 1.8, true)
+	d.poly(pts, col_helmet)
+	d.boog(head, 5.4, 3.75, 4.56, 10, Color("FFF6AF"), 1.7, true)
+	d.lijn(head + Vector2(-8, 0.5), head + Vector2(11, 0.5), col_helmet, 2.8, true)
+	d.teken(get_canvas_item())
 
 	if Engine.is_editor_hint() and show_collision_guide:
 		for i in range(_pogo_shapes.size()):

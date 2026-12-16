@@ -8,17 +8,29 @@ extends Camera2D
 var rit: Tween
 var volgstand: bool = true
 var is_previewing: bool = false
+var _on_complete_callbacks: Array[Callable] = []
+
 
 func _ready() -> void:
 	if player:
 		global_position = player.global_position
 
-func play_finish_preview(on_complete_callback: Callable) -> void:
-	if is_previewing or not player or not finish_target:
-		on_complete_callback.call()
+
+func play_finish_preview(on_complete_callback: Callable = Callable()) -> void:
+	if not player or not finish_target:
+		if on_complete_callback.is_valid():
+			on_complete_callback.call()
+		return
+
+	if on_complete_callback.is_valid():
+		_on_complete_callbacks.append(on_complete_callback)
+
+	if is_previewing:
 		return
 
 	is_previewing = true
+	if "is_intro_playing" in player:
+		player.set("is_intro_playing", true)
 
 	# Temporarily disable position smoothing during manual tween pan
 	volgstand = position_smoothing_enabled
@@ -26,7 +38,6 @@ func play_finish_preview(on_complete_callback: Callable) -> void:
 
 	var tween: Tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
-	
 	# 1. Pan camera to the finish target position
 	rit = tween
 	if player.get("kleuren") != null:
@@ -42,23 +53,37 @@ func play_finish_preview(on_complete_callback: Callable) -> void:
 	tween.tween_property(self, "global_position", player.global_position, pan_speed)
 
 	# 4. Finish preview and restore camera settings
-	tween.tween_callback(func():
-		is_previewing = false
-		position_smoothing_enabled = volgstand
-		on_complete_callback.call()
-	)
+	tween.tween_callback(_finish_preview)
+
+
+func _finish_preview() -> void:
+	is_previewing = false
+	position_smoothing_enabled = volgstand
+	if player:
+		if "is_intro_playing" in player:
+			player.set("is_intro_playing", false)
+		if "has_seen_intro" in player:
+			player.set("has_seen_intro", true)
+
+	var callbacks := _on_complete_callbacks.duplicate()
+	_on_complete_callbacks.clear()
+	for cb in callbacks:
+		if cb.is_valid():
+			cb.call()
+
 
 func sla_over() -> void:
 	if not is_previewing:
 		return
 	if rit and rit.is_valid():
 		rit.kill()
-	is_previewing = false
-	global_position = player.global_position
-	position_smoothing_enabled = volgstand
-	reset_smoothing()
+	if player:
+		global_position = player.global_position
 	AudioManager.woosh_out.stop()
 	AudioManager.woosh_back.stop()
+	_finish_preview()
+	reset_smoothing()
+
 
 func _process(_delta: float) -> void:
 	# Follow the player continuously when preview animation is not active

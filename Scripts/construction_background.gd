@@ -7,14 +7,8 @@ extends Node2D
 # Lagen bewegen langzamer mee dan de wereld (diepte). Parallax2D staat uit in onze engine-build,
 # daarom doen we het zelf: positie = camera * (1 - factor).
 
-class Stuk extends Node2D:
-	var vormen = []
-	func _draw() -> void:
-		for v in vormen:
-			match v[0]:
-				"rect": draw_rect(v[1], v[2])
-				"lijn": draw_line(v[1], v[2], v[3], v[4])
-				"poly": draw_colored_polygon(v[1], v[2])
+# Elk stuk wordt in een draw call getekend (zie Scripts/gebakken_vormen.gd).
+const Stuk = preload("res://Scripts/gebakken_vormen.gd")
 
 class Laag extends Node2D:
 	const STUK = 1500.0      # breedte van een stuk achtergrond (px)
@@ -50,6 +44,8 @@ class Laag extends Node2D:
 				stukken[sleutel] = st
 			stukken[sleutel].vormen.append(v)
 		vormen = []
+		for st in stukken.values():
+			st.bak()
 
 # Lucht, silhouet en speelvlak per level.
 const KLEUREN = [
