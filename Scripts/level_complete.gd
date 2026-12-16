@@ -1,5 +1,7 @@
 extends Control
 
+signal results_finished
+
 @onready var main_panel: Control = %MainPanel
 
 @onready var star_nodes: Array[Node] = [
@@ -64,7 +66,7 @@ func _play_confetti() -> void:
 	Spark.burst(Vector2(screen_size.x * 0.2, screen_size.y * 0.15), {
 		"amount": 60,
 		"speed": 350.0,
-		"lifetime": 2.0,
+		"lifetime": 1.2,
 		"size": 6.0,
 		"gravity": 400.0,
 		"spread": TAU,
@@ -74,7 +76,7 @@ func _play_confetti() -> void:
 	Spark.burst(Vector2(screen_size.x * 0.5, screen_size.y * 0.1), {
 		"amount": 60,
 		"speed": 350.0,
-		"lifetime": 2.0,
+		"lifetime": 1.2,
 		"size": 6.5,
 		"gravity": 400.0,
 		"spread": TAU,
@@ -84,7 +86,7 @@ func _play_confetti() -> void:
 	Spark.burst(Vector2(screen_size.x * 0.8, screen_size.y * 0.15), {
 		"amount": 60,
 		"speed": 350.0,
-		"lifetime": 2.0,
+		"lifetime": 1.2,
 		"size": 6.0,
 		"gravity": 400.0,
 		"spread": TAU,
@@ -110,12 +112,13 @@ func _play_panel_animation() -> void:
 	main_panel.rotation = deg_to_rad(-7.0)
 
 	var tween := create_tween()
+	tween.set_ignore_time_scale(true)
 	active_tweens.append(tween)
 	tween.set_parallel(true)
 	tween.set_ease(Tween.EASE_OUT)
-	tween.tween_property(main_panel, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK)
-	tween.tween_property(main_panel, "rotation", 0.0, 0.5).set_trans(Tween.TRANS_SPRING)
-	tween.tween_property(main_panel, "modulate:a", 1.0, 0.25)
+	tween.tween_property(main_panel, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK)
+	tween.tween_property(main_panel, "rotation", 0.0, 0.25).set_trans(Tween.TRANS_SPRING)
+	tween.tween_property(main_panel, "modulate:a", 1.0, 0.15)
 
 
 func _play_star_animation_sequential(earned_states: Array[bool]) -> void:
@@ -128,16 +131,17 @@ func _play_star_animation_sequential(earned_states: Array[bool]) -> void:
 		holder.scale = Vector2.ZERO if earned else Vector2.ONE
 		holder.modulate.a = 0.0 if earned else 1.0
 
-	await get_tree().create_timer(0.25).timeout
+	await get_tree().create_timer(0.08, true, false, true).timeout
 
+	var last_tween: Tween = null
 	for index in star_holders.size():
 		if not earned_states[index]:
 			continue
 
 		var holder := star_holders[index]
-		holder.scale = Vector2(3.2, 3.2)
+		holder.scale = Vector2(2.6, 2.6)
 		holder.modulate.a = 0.0
-		holder.rotation = deg_to_rad(randf_range(-35.0, 35.0))
+		holder.rotation = deg_to_rad(randf_range(-25.0, 25.0))
 
 		Spark.burst(holder.get_global_rect().get_center(), "pickup")
 
@@ -145,12 +149,20 @@ func _play_star_animation_sequential(earned_states: Array[bool]) -> void:
 			AudioManager.star_sound.play()
 
 		var tween := create_tween()
+		tween.set_ignore_time_scale(true)
 		active_tweens.append(tween)
-		tween.tween_property(holder, "scale", Vector2.ONE, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tween.parallel().tween_property(holder, "rotation", 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.parallel().tween_property(holder, "modulate:a", 1.0, 0.14)
+		tween.tween_property(holder, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(holder, "rotation", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(holder, "modulate:a", 1.0, 0.08)
+		last_tween = tween
 
-		await get_tree().create_timer(0.2).timeout
+		await get_tree().create_timer(0.12, true, false, true).timeout
+
+	if last_tween and last_tween.is_running():
+		await last_tween.finished
+
+	await get_tree().create_timer(0.30, true, false, true).timeout
+	results_finished.emit()
 
 
 func _stop_active_tweens() -> void:
