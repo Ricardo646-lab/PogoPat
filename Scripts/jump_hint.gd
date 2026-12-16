@@ -95,6 +95,10 @@ func _process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 
+	if GameManager.current_level == 1 and (player.is_big_jump or player.level_finished):
+		hide()
+		alpha_master = 0.0
+		return
 	var active_play: bool = player.has_started and not player.is_dead and not player.level_finished and not player.is_intro_playing
 	if active_play:
 		active_timer += delta
@@ -600,6 +604,7 @@ func _draw_figure(feet: Vector2, S: float, a: float) -> void:
 		draw_circle(l[1], th / 2.0, col_body)
 
 	draw_circle(head, 6.0, col_body)
+	head.y -= 2.8
 
 	var pts := PackedVector2Array()
 	for i in range(13):
