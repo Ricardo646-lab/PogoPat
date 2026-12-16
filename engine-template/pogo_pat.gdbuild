@@ -62,7 +62,6 @@
 		"AudioStreamRandomizer",
 		"BackBufferCopy",
 		"Bone2D",
-		"CPUParticles2D",
 		"CameraTexture",
 		"CanvasGroup",
 		"CanvasModulate",

@@ -30,6 +30,36 @@ var rail: Node2D
 
 @onready var saw_sound: AudioStreamPlayer2D = $SawSound
 
+const Gebakken = preload("res://Scripts/gebakken_vormen.gd")
+
+# In het spel worden rail en blad gebakken (Scripts/gebakken_vormen.gd): 1 draw call per stuk.
+# De vormen hieronder zijn dezelfde als de teken()-functies die de editor gebruikt.
+static func rail_vormen(l: Vector2, pal: LevelKleuren = null) -> Array:
+	var as_kleur: Color = pal.axle if pal else Color("403957")
+	return [
+		["lijn", Vector2.ZERO, l, pal.rail if pal else Color(0.25, 0.25, 0.25), 10.0],
+		["cirkel", Vector2.ZERO, 10.0, as_kleur],
+		["cirkel", l, 10.0, as_kleur],
+	]
+
+static func blad_vormen(r: float, n: int, pal: LevelKleuren = null) -> Array:
+	var pts = PackedVector2Array()
+	for i in range(n):
+		var a = TAU * i / n
+		var a_next = TAU * (i + 1) / n
+		pts.append(Vector2(cos(a), sin(a)) * r * 0.78)
+		pts.append(Vector2(cos(a_next - 0.08), sin(a_next - 0.08)) * r)
+	var v := [
+		["poly", pts, (pal.blade if pal else Color("FF5268"))],
+		["polylijn", pts + PackedVector2Array([pts[0]]), (pal.rim if pal else Color("9A2450")), 3.5, true],
+		["cirkel", Vector2.ZERO, r * 0.55, (pal.hub if pal else Color("FFE5D7"))],
+		["cirkel", Vector2.ZERO, r * 0.18, (pal.axle if pal else Color("403957"))],
+	]
+	for i in range(3):
+		var a = TAU * i / 3
+		v.append(["cirkel", Vector2(cos(a), sin(a)) * r * 0.35, r * 0.06, Color(0.3, 0.3, 0.3)])
+	return v
+
 class Rail extends Node2D:
 	var kleuren: LevelKleuren
 	var lengte: Vector2
@@ -68,16 +98,15 @@ func _ready() -> void:
 		queue_redraw()
 		return
 
-	rail = Rail.new()                    # eerst toevoegen = onder het zaagblad getekend
-	rail.kleuren = kleuren
-	rail.lengte = _axis() * distance
+	rail = Gebakken.new()                # eerst toevoegen = onder het zaagblad getekend
+	rail.vormen = rail_vormen(_axis() * distance, kleuren)
 	add_child(rail)
+	rail.bak()
 
-	blade = Blad.new()
-	blade.kleuren = kleuren
-	blade.radius = radius
-	blade.teeth = teeth
+	blade = Gebakken.new()
+	blade.vormen = blad_vormen(radius, teeth, kleuren)
 	add_child(blade)
+	blade.bak()
 
 	# Hitbox iets kleiner dan de tekening, dan voelt het eerlijk
 	var area := Area2D.new()

@@ -12,15 +12,8 @@ const SCHADUW_H := 5.0       # donker randje onder de lichte rand: geeft de plaa
 const DIEP_RIJEN := 4        # vanaf zoveel rijen onder de bovenkant wordt de plaat een tint dieper
 
 
-class Stuk extends Node2D:
-	var vormen: Array = []
-	func _draw() -> void:
-		for v in vormen:
-			match v[0]:
-				"rect": draw_rect(v[1], v[2])
-				"glas": draw_style_box(v[2], v[1])
-				"lijn": draw_line(v[1], v[2], v[3], v[4])
-				"poly": draw_colored_polygon(v[1], v[2])
+# Elk stuk wordt in een draw call getekend (zie Scripts/gebakken_vormen.gd).
+const Stuk = preload("res://Scripts/gebakken_vormen.gd")
 
 
 var vormen: Array = []
@@ -145,11 +138,8 @@ func _gevels(vloer: Dictionary, los: Dictionary, muren: Array, niveau: int) -> v
 func _raam(m: Vector2, breed: float) -> void:
 	var glas: Color = kleur.lerp(Color("96EFFF"),0.52)
 	var vak: Rect2 = Rect2(m-Vector2(breed/2,36),Vector2(breed,72))
-	for i in 2:
-		var stijl: StyleBoxFlat = StyleBoxFlat.new()
-		stijl.set_corner_radius_all(13-i*4)
-		stijl.bg_color = kleur_schaduw if i == 0 else glas
-		vormen.append(["glas",vak.grow(-6*i),stijl])
+	vormen.append(["rrect",vak,kleur_schaduw,13.0])
+	vormen.append(["rrect",vak.grow(-6),glas,9.0])
 	var glans: Color = Color(1,1,1,0.22)
 	var a: Vector2 = m+Vector2(-breed*0.14,-29)
 	vormen.append(["poly",PackedVector2Array([a,a+Vector2(17,0),a+Vector2(-1,58),a+Vector2(-18,58)]),glans])
@@ -231,7 +221,7 @@ func verdeel() -> void:
 		var links: float
 		var breed: float
 		match v[0]:
-			"rect", "glas":
+			"rect", "rrect":
 				links = v[1].position.x
 				breed = v[1].size.x
 			"lijn":
@@ -247,3 +237,5 @@ func verdeel() -> void:
 			stukken[sleutel] = st
 		stukken[sleutel].vormen.append(v)
 	vormen = []
+	for st in stukken.values():
+		st.bak()

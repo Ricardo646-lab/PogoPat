@@ -1,5 +1,9 @@
 extends Control
 
+# Alle vormen gaan in een lijst driehoeken: 1 draw call (zie Scripts/gebakken_vormen.gd).
+const GebakkenVormenScript = preload("res://Scripts/gebakken_vormen.gd")
+var _d := GebakkenVormenScript.Driehoeken.new()
+
 @onready var slider: VSlider = get_node_or_null("VSlider") as VSlider
 
 var _is_open: bool = false
@@ -115,14 +119,14 @@ func _draw() -> void:
 	var speaker_points: PackedVector2Array = _make_rounded_polygon(
 		PackedVector2Array([p1, p2, p3, p4, p5, p6]), 2.2 * s, 5
 	)
-	draw_colored_polygon(speaker_points, col)
+	_d.poly(speaker_points, col)
 
 	# Sound waves or single-polygon mute cross
 	var wave_w: float = 3.0 * s
 	if not muted:
 		var arc_x: float = center_x + 4.0 * s
-		draw_arc(Vector2(arc_x, center_y), 6.5 * s, -PI * 0.25, PI * 0.25, 16, col, wave_w, true)
-		draw_arc(Vector2(arc_x, center_y), 11.5 * s, -PI * 0.25, PI * 0.25, 20, col, wave_w, true)
+		_d.boog(Vector2(arc_x, center_y), 6.5 * s, -PI * 0.25, PI * 0.25, 16, col, wave_w, true)
+		_d.boog(Vector2(arc_x, center_y), 11.5 * s, -PI * 0.25, PI * 0.25, 20, col, wave_w, true)
 	else:
 		var cross_center := Vector2(center_x + 14.5 * s, center_y)
 		var r: float = 5.6 * s
@@ -143,7 +147,8 @@ func _draw() -> void:
 			cross_center + u * -r + v * -t,
 			cross_center + u * -t + v * -t
 		])
-		draw_colored_polygon(_make_rounded_polygon(raw_cross, 1.2 * s, 3), col)
+		_d.poly(_make_rounded_polygon(raw_cross, 1.2 * s, 3), col)
+	_d.teken(get_canvas_item())
 
 func _make_rounded_polygon(points: PackedVector2Array, radius: float, steps: int = 5) -> PackedVector2Array:
 	var result := PackedVector2Array()

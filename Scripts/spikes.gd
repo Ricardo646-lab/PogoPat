@@ -9,8 +9,11 @@ extends Node2D
 # (level_generator.gd, _spike()): die tegels leveren het driehoekige botsvlak en het
 # "is_trap"-vlaggetje waar character_body_2d.gd op afgaat.
 #
-# Snel als de zaag (Scripts/Sawblade.gd): de punten worden 1 keer getekend en daarna nooit meer;
-# alleen de alpha van de gloed-laag verandert per frame (geen queue_redraw per frame).
+# Snel: alle punten worden 1 keer omgezet naar driehoeken (Scripts/gebakken_vormen.gd), verdeeld
+# over stukken van STUK px breed. Elk stuk is 1 draw call en Godot tekent alleen de stukken die in
+# beeld zijn. Alleen de alpha van de gloed-laag verandert per frame (geen queue_redraw per frame).
+
+const Gebakken = preload("res://Scripts/gebakken_vormen.gd")
 
 var kleuren: LevelKleuren
 
@@ -19,6 +22,7 @@ const HALF_TEGEL := 35.0
 const BREEDTE := 68.0           # breedte van de voet van een punt (2 px smaller dan de tegel)
 const HOOGTE := 62.0            # hoogte van een punt
 const MARGE := 3.0              # zoveel px binnen de tegel (links, rechts en onder)
+const STUK := 1400.0            # breedte van een stuk (px) voor het culleren
 
 const VLAK = Color("DF2254")
 const LICHT = Color("FF6374")
@@ -28,30 +32,63 @@ const VUUR := Color(1.0, 0.36, 0.12)     # heter
 const HEET := Color(1.0, 0.80, 0.40)     # het puntje gloeit het felst
 
 var cellen: Array[Vector2i] = []         # tegels met een spike (pixels = cel * TEGEL)
-var _gloed: Node2D = null
+var _gloed: Node2D = null                # laag met alle gloed-stukken (alpha pulseert)
+var _punten: Node2D = null               # laag met alle punt-stukken
 var _t := 0.0
+var _bouwen_gepland := false
 
 
 func _ready() -> void:
 	# Twee eigen tekenlagen: eerst de gloed, dan de punten erover. Deze node staat in de
 	# niveau-boom boven de grond en achter de speler (level_generator.gd zet hem daar neer).
-	var gloed := Gloed.new()
-	gloed.cellen = cellen
-	if kleuren:
-		gloed.tint = kleuren.heat
-	add_child(gloed)
-	var punten := Punten.new()
-	punten.kleuren = kleuren
-	punten.cellen = cellen
-	add_child(punten)
-	_gloed = gloed
+	_gloed = Node2D.new()
+	_gloed.name = "Gloed"
+	add_child(_gloed)
+	_punten = Node2D.new()
+	_punten.name = "Punten"
+	add_child(_punten)
+	if not cellen.is_empty():
+		_plan_bouw()
 
 
 # Wordt door level_generator.gd aangeroepen voor elke spike-tegel
 func plaats(cel: Vector2i) -> void:
 	cellen.append(cel)
-	for laag in get_children():
-		laag.queue_redraw()
+	_plan_bouw()
+
+
+# Alle spikes van een level komen in een keer binnen: bouw pas als ze er allemaal zijn.
+func _plan_bouw() -> void:
+	if _bouwen_gepland or _gloed == null:
+		return
+	_bouwen_gepland = true
+	_bouw.call_deferred()
+
+
+func _bouw() -> void:
+	_bouwen_gepland = false
+	for laag in [_gloed, _punten]:
+		for kind in laag.get_children():
+			kind.queue_free()
+	var gloed_stukken := {}
+	var punt_stukken := {}
+	var tint: Color = kleuren.heat if kleuren else GLOED
+	for cel in cellen:
+		var sleutel := floori(cel.x * TEGEL / STUK)
+		if not gloed_stukken.has(sleutel):
+			gloed_stukken[sleutel] = _stuk(_gloed)
+			punt_stukken[sleutel] = _stuk(_punten)
+		var links_boven := Vector2(cel) * TEGEL
+		gloed_vormen(gloed_stukken[sleutel].vormen, links_boven, tint)
+		punt_vormen(punt_stukken[sleutel].vormen, links_boven, kleuren)
+	for st in gloed_stukken.values() + punt_stukken.values():
+		st.bak()
+
+
+func _stuk(laag: Node2D) -> Node2D:
+	var st = Gebakken.new()
+	laag.add_child(st)
+	return st
 
 
 func _process(delta: float) -> void:
@@ -73,68 +110,50 @@ static func hoeken(cel_links_boven: Vector2) -> PackedVector2Array:
 	])
 
 
-# De punten zelf: donkere driehoek, lichte linkerhelft, rode punt en een bijna zwarte rand
-class Punten extends Node2D:
-	var kleuren: LevelKleuren
-	var cellen: Array[Vector2i] = []
+# De punt zelf: donkere driehoek, lichte linkerhelft, rode punt en een bijna zwarte rand
+static func punt_vormen(vormen: Array, cel_links_boven: Vector2, pal: LevelKleuren = null) -> void:
+	var h := hoeken(cel_links_boven)
+	var links := h[0]
+	var punt := h[1]
+	var rechts := h[2]
+	var midden := Vector2((links.x + rechts.x) * 0.5, links.y)
+	var heat: Color = pal.heat if pal else GLOED
 
-	func _draw() -> void:
-		for cel in cellen:
-			teken(self, Vector2(cel) * Spikes.TEGEL, kleuren)
+	vormen.append(["poly", h, (pal.spike if pal else VLAK)])                                              # de punt
+	vormen.append(["poly", PackedVector2Array([links, punt, midden]), (pal.facet if pal else LICHT)])     # lichte kant
+	# Rode gloed in de punt: dezelfde driehoek naar het puntje toe, steeds heter
+	vormen.append(["poly", _krimp(h, punt, 0.88), Color(heat, 0.22)])
+	vormen.append(["poly", _krimp(h, punt, 0.64), Color(heat, 0.45)])
+	vormen.append(["poly", _krimp(h, punt, 0.42), Color(VUUR, 0.72)])
+	vormen.append(["poly", _krimp(h, punt, 0.20), Color(HEET, 1.0)])
+	# Hete snijkanten vlak binnen de zwarte rand: de punt zelf lijkt roodgloeiend
+	vormen.append(["polylijn", _krimp(h, punt, 0.95), heat, 2.5, true])
+	# Rand eromheen, ook langs de voet: hierdoor lees je de punten op elke achtergrond
+	vormen.append(["polylijn", PackedVector2Array([links, punt, rechts, links]), (pal.edge if pal else RAND), 3.6, true])
 
-	static func teken(ci: CanvasItem, cel_links_boven: Vector2, pal: LevelKleuren = null) -> void:
-		var h := Spikes.hoeken(cel_links_boven)
-		var links := h[0]
-		var punt := h[1]
-		var rechts := h[2]
-		var midden := Vector2((links.x + rechts.x) * 0.5, links.y)
 
-		ci.draw_colored_polygon(h, (pal.spike if pal else Spikes.VLAK))                                              # de punt
-		ci.draw_colored_polygon(PackedVector2Array([links, punt, midden]), (pal.facet if pal else Spikes.LICHT))     # lichte kant
-		# Rode gloed in de punt: dezelfde driehoek naar het puntje toe, steeds heter
-		_laag(ci, punt, h, 0.88, (pal.heat if pal else Spikes.GLOED), 0.22)
-		_laag(ci, punt, h, 0.64, (pal.heat if pal else Spikes.GLOED), 0.45)
-		_laag(ci, punt, h, 0.42, Spikes.VUUR, 0.72)
-		_laag(ci, punt, h, 0.20, Spikes.HEET, 1.0)
-		# Hete snijkanten vlak binnen de zwarte rand: de punt zelf lijkt roodgloeiend
-		ci.draw_polyline(_krimp(h, punt, 0.95), (pal.heat if pal else Spikes.GLOED), 2.5, true)
-		# Rand eromheen, ook langs de voet: hierdoor lees je de punten op elke achtergrond
-		ci.draw_polyline(PackedVector2Array([links, punt, rechts, links]), (pal.edge if pal else Spikes.RAND), 3.6, true)
-
-	# Driehoek naar het puntje toe geschaald (blijft binnen de punt zelf)
-	static func _laag(ci: CanvasItem, punt: Vector2, h: PackedVector2Array, schaal: float, kleur: Color, dekking: float) -> void:
-		ci.draw_colored_polygon(_krimp(h, punt, schaal), Color(kleur, dekking))
-
-	# Dezelfde driehoek, geschaald naar het puntje toe (puntje blijft op zijn plek)
-	static func _krimp(h: PackedVector2Array, punt: Vector2, schaal: float) -> PackedVector2Array:
+# De gloed onder de punt: dezelfde driehoek een paar keer, steeds groter en zwakker
+static func gloed_vormen(vormen: Array, cel_links_boven: Vector2, gloedkleur: Color = GLOED) -> void:
+	var h := hoeken(cel_links_boven)
+	var punt := h[1]
+	var voet := Vector2((h[0].x + h[2].x) * 0.5, h[0].y)   # schalen om de voet: de punt groeit
+	# De gloed zit strak om de punt heen; een rij spikes wordt zo een gloeiende zaagtand
+	var schalen := [1.06, 1.16, 1.30]
+	var dekkings := [0.40, 0.24, 0.12]
+	for i in schalen.size():
 		var pts := PackedVector2Array()
 		for hoek in h:
-			pts.append(punt + (hoek - punt) * schaal)
-		return pts
+			pts.append(voet + (hoek - voet) * float(schalen[i]))
+		vormen.append(["poly", pts, Color(gloedkleur, float(dekkings[i]))])
+	# Warme kern bij het hete puntje
+	var heet := punt.lerp(voet, 0.28)
+	vormen.append(["cirkel", heet, 14.0, Color(gloedkleur, 0.24)])
+	vormen.append(["cirkel", heet, 8.0, Color(HEET, 0.30)])
 
 
-# De gloed onder de punten: dezelfde driehoek een paar keer, steeds groter en zwakker
-class Gloed extends Node2D:
-	var tint: Color = Spikes.GLOED
-	var cellen: Array[Vector2i] = []
-
-	func _draw() -> void:
-		for cel in cellen:
-			teken(self, Vector2(cel) * Spikes.TEGEL, tint)
-
-	static func teken(ci: CanvasItem, cel_links_boven: Vector2, gloedkleur: Color = Spikes.GLOED) -> void:
-		var h := Spikes.hoeken(cel_links_boven)
-		var punt := h[1]
-		var voet := Vector2((h[0].x + h[2].x) * 0.5, h[0].y)   # schalen om de voet: de punt groeit
-		# De gloed zit strak om de punt heen; een rij spikes wordt zo een gloeiende zaagtand
-		var schalen := [1.06, 1.16, 1.30]
-		var dekkings := [0.40, 0.24, 0.12]
-		for i in schalen.size():
-			var pts := PackedVector2Array()
-			for hoek in h:
-				pts.append(voet + (hoek - voet) * float(schalen[i]))
-			ci.draw_colored_polygon(pts, Color(gloedkleur, float(dekkings[i])))
-		# Warme kern bij het hete puntje
-		var heet := punt.lerp(voet, 0.28)
-		ci.draw_circle(heet, 14.0, Color(gloedkleur, 0.24))
-		ci.draw_circle(heet, 8.0, Color(Spikes.HEET, 0.30))
+# Dezelfde driehoek, geschaald naar het puntje toe (puntje blijft op zijn plek)
+static func _krimp(h: PackedVector2Array, punt: Vector2, schaal: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for hoek in h:
+		pts.append(punt + (hoek - punt) * schaal)
+	return pts

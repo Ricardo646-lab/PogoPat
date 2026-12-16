@@ -59,18 +59,23 @@ var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 @export var landing_grip_time: float = 0.16
 @export var landing_edge_nudge_px: float = 14.0
 @export var hop_charge_grace_dist: float = 40.0
-@export var coyote_time: float = 0.12
+@export var release_ground_grace_dist: float = 32.0
+@export var coyote_time: float = 0.22
 @export var jump_buffer_time: float = 0.12
+@export var release_buffer_time: float = 0.16
 @export var ledge_pullup_max_height: float = 48.0
 
 # --- Flips, Air Lean & Ground Recovery ---
 @export_group("Flips & Landing")
 @export var aim_max_angle_deg: float = 38.0
+@export var aim_turn_speed: float = 26.0
 @export var air_max_lean_deg: float = 42.0
-@export var flip_hold_delay: float = 0.24
-@export var flip_spin_acceleration: float = 24.0
+@export var air_lean_speed: float = 18.0
+@export var flip_hold_delay: float = 0.3
+@export var flip_spin_acceleration: float = 30.0
 @export var max_flip_spin_speed: float = 7.2
-@export var spin_damping: float = 12.0
+@export var spin_damping: float = 18.0
+@export var air_upright_speed: float = 13.0
 @export var big_jump_air_control: float = 0.29
 @export var land_tolerance_deg: float = 58.0
 @export var bad_landing_kills: bool = false
@@ -85,8 +90,19 @@ var is_charging: bool = false
 @export_group("Launch")
 @export var launch_gravity_scale: float = 0.3
 @export var launch_fly_time: float = 1.5
+@export var wrecking_hitstop_time: float = 0.15
+@export var launch_shake_strength: float = 7.0
+@export var splat_hitstop_time: float = 0.1
+@export var splat_shake_strength: float = 20.0
+@export var splat_shake_duration: float = 0.5
 var is_launched: bool = false
 var launch_timer: float = 0.0
+
+var _shake_time: float = 0.0
+var _shake_duration: float = 0.0
+var _shake_strength: float = 0.0
+var _is_shaking: bool = false
+var _hitstop_token: int = 0
 
 # --- Trampoline (Scripts/trampoline.gd) ---
 @export_group("Trampoline")
@@ -117,6 +133,8 @@ var _air_hold_timer: float = 0.0
 var _air_hold_dir: float = 0.0
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
+var _charged_release_buffer_timer: float = 0.0
+var _buffered_jump_charge: float = 0.0
 var _charge_momentum_timer: float = 0.0
 var _landing_grip_timer: float = 0.0
 var _landing_grip_dir: float = 0.0
@@ -216,6 +234,55 @@ func _ready():
 		poki.call("gameLoadingFinished")
 
 	PokiEvents.level_started(GameManager.current_level)
+
+
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint() or not _is_shaking:
+		return
+	if get_tree().paused or camera_node == null:
+		if camera_node:
+			camera_node.offset = Vector2.ZERO
+		_is_shaking = false
+		return
+
+	var unscaled_delta: float = delta / maxf(Engine.time_scale, 0.001)
+	_shake_time = maxf(0.0, _shake_time - unscaled_delta)
+
+	if _shake_time > 0.0 and _shake_duration > 0.0:
+		var progress: float = _shake_time / _shake_duration
+		var current_amp: float = _shake_strength * progress * progress
+		camera_node.offset = Vector2(
+			randf_range(-current_amp, current_amp),
+			randf_range(-current_amp, current_amp)
+		)
+	else:
+		camera_node.offset = Vector2.ZERO
+		_is_shaking = false
+
+
+func _trigger_screen_shake(strength: float, duration: float) -> void:
+	if camera_node == null or strength <= 0.0 or duration <= 0.0:
+		return
+	_shake_strength = maxf(_shake_strength, strength)
+	_shake_duration = duration
+	_shake_time = duration
+	_is_shaking = true
+
+
+func _trigger_hitstop(duration: float, slow_scale: float = 0.04) -> void:
+	if duration <= 0.0:
+		return
+	_hitstop_token += 1
+	var token := _hitstop_token
+	Engine.time_scale = slow_scale
+	await get_tree().create_timer(duration, true, false, true).timeout
+	if token == _hitstop_token and is_inside_tree() and not get_tree().paused:
+		Engine.time_scale = 1.0
+
+
+func _exit_tree() -> void:
+	_hitstop_token += 1
+	Engine.time_scale = 1.0
 
 
 func _setup_collisions() -> void:
@@ -463,7 +530,7 @@ func _vier_finish() -> void:
 		})
 
 
-# Alleen true als echt de punt van de pogostick op de grond staat (voorkomt zweven aan randen)
+# Alleen true als echt de punt van de pogostick op de grond staat (voorkomt zweven bij auto-hop)
 func _is_pogo_tip_on_floor() -> bool:
 	if not is_on_floor() or is_fallen:
 		return false
@@ -472,24 +539,32 @@ func _is_pogo_tip_on_floor() -> bool:
 	var tip_threshold_y: float = feet_y - 8.0 * draw_scale
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
-		if col.get_normal().y < -0.7:
+		if col.get_normal().y < -0.55:
 			var local_hit := to_local(col.get_position())
 			if local_hit.y >= tip_threshold_y:
 				return true
 	return false
 
 
-# Staat toe dat je ook tijdens een lage auto-hop of vlak na een randje direct een sprong kunt opladen
+# Chargen mag altijd (ook naast een edge of mid-jump), behalve als je op je rug ligt
 func _can_start_charge() -> bool:
-	if is_fallen or is_big_jump:
+	return not is_fallen
+
+
+# Forgiving grond-check bij het loslaten van een sprong:
+# - Staat op de grond (ook op hoeken/randjes waar is_on_floor() true is)
+# - Of binnen coyote_time na het verlaten van een rand
+# - Of heel vlak boven de vloer tijdens een lage loop-hop
+func _can_release_jump() -> bool:
+	if is_fallen:
 		return false
-	if _is_pogo_tip_on_floor() or _coyote_timer > 0.0:
+	if absf(wrapf(angle, -PI, PI)) > deg_to_rad(land_tolerance_deg + 8.0):
+		return false
+	if is_on_floor() or _coyote_timer > 0.0:
 		return true
-	if velocity.y > 260.0:
-		return false
-	if absf(wrapf(angle, -PI, PI)) > deg_to_rad(aim_max_angle_deg + 12.0):
-		return false
-	return test_move(global_transform, Vector2(0.0, hop_charge_grace_dist))
+	if not is_big_jump and release_ground_grace_dist > 0.0:
+		return test_move(global_transform, Vector2(0.0, release_ground_grace_dist))
+	return false
 
 
 # Hoek van de terreincapsule: op de grond beperkt zodat mikken je nooit van een muur wegduwt
@@ -664,6 +739,62 @@ func _try_pogo_ledge_pullup(direction: float) -> void:
 	})
 
 
+func _execute_charged_jump(charge_force: float) -> void:
+	var jump_ratio = inverse_lerp(min_jump_force, max_jump_force, charge_force)
+
+	var jump_vec := Vector2(0.0, charge_force).rotated(angle)
+	var same_dir_bonus: float = 0.0
+	if velocity.x != 0.0 and signf(velocity.x) == signf(jump_vec.x):
+		same_dir_bonus = velocity.x * jump_momentum_bonus
+	var launch_vx: float = clampf(jump_vec.x * 0.90 + same_dir_bonus, -max_air_horizontal_speed, max_air_horizontal_speed)
+
+	velocity = Vector2(launch_vx, jump_vec.y)
+	is_charging = false
+	just_released_charge = true
+	current_jump_charge = 0.0
+	_buffered_jump_charge = 0.0
+	_charged_release_buffer_timer = 0.0
+	charge_changed.emit(0.0)
+	visual_stretch = -0.4
+	squash = -0.2
+	draai_start = angle
+	is_big_jump = true
+	is_flipping = false
+	_air_hold_timer = 0.0
+	_air_hold_dir = 0.0
+	angular_vel = 0.0
+
+	active_cracks.append({
+		"world_pos": global_position + Vector2(0, feet_y),
+		"life": 1.5,
+		"segments": [
+			[Vector2(0, 0), Vector2(-16, 2)], [Vector2(-16, 2), Vector2(-28, 7)],
+			[Vector2(0, 0), Vector2(14, 3)], [Vector2(14, 3), Vector2(26, 6)],
+			[Vector2(-16, 2), Vector2(-22, 11)],
+			[Vector2(14, 3), Vector2(20, 10)]
+		]
+	})
+
+	_spawn_pogo_cloud({
+		"amount": 18,
+		"color": Color(1.0, 1.0, 1.0, 0.95),
+		"color2": Color(0.85, 0.85, 0.95, 0),
+		"speed": 180.0,
+		"lifetime": 0.45,
+		"size": 6.5,
+		"gravity": 220.0,
+		"damping": 4.0,
+		"spread": PI * 0.9,
+		"direction": PI / 2.0
+	})
+
+	_play_sound("pogostick_sound")
+
+	if jump_ratio >= 0.99 and has_node("MaxJumpParticles"):
+		_update_max_jump_particles_transform()
+		$MaxJumpParticles.trigger()
+
+
 func _update_landing_shadow() -> void:
 	_has_landing_shadow = false
 	if Engine.is_editor_hint() or is_dead or is_on_floor() or not show_landing_shadow:
@@ -728,8 +859,15 @@ func _physics_process(delta):
 
 	if Input.is_action_just_pressed("charge_jump"):
 		_jump_buffer_timer = jump_buffer_time
+		_charged_release_buffer_timer = 0.0
+		_buffered_jump_charge = 0.0
 	else:
 		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+
+	if _charged_release_buffer_timer > 0.0:
+		_charged_release_buffer_timer = maxf(0.0, _charged_release_buffer_timer - delta)
+		if _charged_release_buffer_timer <= 0.0:
+			_buffered_jump_charge = 0.0
 
 	if not charge_pressed:
 		just_released_charge = false
@@ -749,21 +887,12 @@ func _physics_process(delta):
 		_fallen_physics(delta, direction, charge_pressed)
 		return
 
-	var tip_on_floor := _is_pogo_tip_on_floor()
-	if tip_on_floor:
+	if is_on_floor():
 		_coyote_timer = coyote_time
 	else:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
 
-	if is_charging and not _can_start_charge():
-		is_charging = false
-		just_released_charge = true
-		_charge_momentum_timer = 0.0
-		current_jump_charge = 0.0
-		charge_changed.emit(0.0)
-		_stop_sound("charge_sound")
-		_stop_sound("charge_loop_sound")
-
+	var tip_on_floor := _is_pogo_tip_on_floor()
 	var charge_held: bool = charge_pressed or _jump_buffer_timer > 0.0
 	var wants_charge: bool = charge_held and not just_released_charge and (is_charging or _can_start_charge())
 
@@ -796,7 +925,7 @@ func _physics_process(delta):
 	# 3. Horizontal movement
 	if _landing_grip_timer > 0.0 and not wants_charge:
 		velocity.x = move_toward(velocity.x, 0.0, ground_friction * 1.1 * delta)
-	elif wants_charge:
+	elif wants_charge and not is_big_jump:
 		if direction != 0.0:
 			is_facing_right = direction > 0.0
 
@@ -850,7 +979,7 @@ func _physics_process(delta):
 		_air_hold_dir = 0.0
 		is_flipping = false
 		angular_vel = 0.0
-		angle = lerp_angle(angle, direction * 0.10, 1.0 - exp(-14.0 * delta))
+		angle = lerp_angle(angle, direction * 0.10, 1.0 - exp(-air_lean_speed * delta))
 	elif is_big_jump:
 		if direction != 0.0:
 			var dir_sign: float = signf(direction)
@@ -868,7 +997,7 @@ func _physics_process(delta):
 			else:
 				angular_vel = 0.0
 				var target_lean: float = direction * deg_to_rad(air_max_lean_deg)
-				angle = lerp_angle(angle, target_lean, 1.0 - exp(-11.0 * delta))
+				angle = lerp_angle(angle, target_lean, 1.0 - exp(-air_lean_speed * delta))
 		else:
 			_air_hold_timer = 0.0
 			_air_hold_dir = 0.0
@@ -877,7 +1006,7 @@ func _physics_process(delta):
 
 			if absf(angle) <= deg_to_rad(land_tolerance_deg):
 				is_flipping = false
-				angle = lerp_angle(angle, 0.0, 1.0 - exp(-8.0 * delta))
+				angle = lerp_angle(angle, 0.0, 1.0 - exp(-air_upright_speed * delta))
 	else:
 		_air_hold_timer = 0.0
 		_air_hold_dir = 0.0
@@ -887,7 +1016,7 @@ func _physics_process(delta):
 			target_ground = direction * deg_to_rad(24.0 if eerste_sprong else aim_max_angle_deg)
 		else:
 			target_ground = clampf(velocity.x / move_speed, -1.0, 1.0) * 0.18
-		var next_angle := lerp_angle(angle, target_ground, 1.0 - exp(-15.0 * delta))
+		var next_angle := lerp_angle(angle, target_ground, 1.0 - exp(-aim_turn_speed * delta))
 		if is_on_floor():
 			_set_grounded_pose(next_angle, pivot_blend)
 		else:
@@ -896,7 +1025,6 @@ func _physics_process(delta):
 	# 5. Jump charging and launch
 	if wants_charge:
 		_jump_buffer_timer = 0.0
-		_coyote_timer = 0.0
 		_landing_grip_timer = 0.0
 		if not is_charging:
 			is_charging = true
@@ -925,57 +1053,17 @@ func _physics_process(delta):
 		_stop_sound("charge_loop_sound")
 		_charge_momentum_timer = 0.0
 
-		var jump_ratio = inverse_lerp(min_jump_force, max_jump_force, current_jump_charge)
-
-		var jump_vec := Vector2(0.0, current_jump_charge).rotated(angle)
-		var same_dir_bonus: float = 0.0
-		if velocity.x != 0.0 and signf(velocity.x) == signf(jump_vec.x):
-			same_dir_bonus = velocity.x * jump_momentum_bonus
-		var launch_vx: float = clampf(jump_vec.x * 0.90 + same_dir_bonus, -max_air_horizontal_speed, max_air_horizontal_speed)
-
-		velocity = Vector2(launch_vx, jump_vec.y)
-		is_charging = false
-		just_released_charge = true
-		current_jump_charge = 0.0
-		charge_changed.emit(0.0)
-		visual_stretch = -0.4
-		squash = -0.2
-		draai_start = angle
-		is_big_jump = true
-		is_flipping = false
-		_air_hold_timer = 0.0
-		_air_hold_dir = 0.0
-		angular_vel = 0.0
-
-		active_cracks.append({
-			"world_pos": global_position + Vector2(0, feet_y),
-			"life": 1.5,
-			"segments": [
-				[Vector2(0, 0), Vector2(-16, 2)], [Vector2(-16, 2), Vector2(-28, 7)],
-				[Vector2(0, 0), Vector2(14, 3)], [Vector2(14, 3), Vector2(26, 6)],
-				[Vector2(-16, 2), Vector2(-22, 11)],
-				[Vector2(14, 3), Vector2(20, 10)]
-			]
-		})
-
-		_spawn_pogo_cloud({
-			"amount": 18,
-			"color": Color(1.0, 1.0, 1.0, 0.95),
-			"color2": Color(0.85, 0.85, 0.95, 0),
-			"speed": 180.0,
-			"lifetime": 0.45,
-			"size": 6.5,
-			"gravity": 220.0,
-			"damping": 4.0,
-			"spread": PI * 0.9,
-			"direction": PI / 2.0
-		})
-
-		_play_sound("pogostick_sound")
-
-		if jump_ratio >= 0.99 and has_node("MaxJumpParticles"):
-			_update_max_jump_particles_transform()
-			$MaxJumpParticles.trigger()
+		if _can_release_jump():
+			_execute_charged_jump(current_jump_charge)
+		else:
+			# Vlak vóór landing losgelaten? Onthoud de charge heel even tot de grond geraakt wordt
+			if velocity.y > 0.0 and release_buffer_time > 0.0:
+				_buffered_jump_charge = current_jump_charge
+				_charged_release_buffer_timer = release_buffer_time
+			is_charging = false
+			just_released_charge = true
+			current_jump_charge = 0.0
+			charge_changed.emit(0.0)
 
 	visual_stretch = move_toward(visual_stretch, 0.0, 8.0 * delta)
 	squash = move_toward(squash, 0.0, 3.0 * delta)
@@ -1011,8 +1099,12 @@ func _physics_process(delta):
 		_on_land()
 	was_on_floor = on_floor_now
 
+	if _charged_release_buffer_timer > 0.0 and not is_fallen and not is_dead:
+		if _can_release_jump():
+			_execute_charged_jump(_buffered_jump_charge)
+
 	if not is_fallen:
-		var pivot_target: float = 0.0 if (on_floor_now or is_charging) else 1.0
+		var pivot_target: float = 0.0 if (on_floor_now or (is_charging and not is_big_jump)) else 1.0
 		var next_pivot: float = move_toward(pivot_blend, pivot_target, 12.0 * delta)
 		if on_floor_now:
 			_set_grounded_pose(angle, next_pivot)
@@ -1132,6 +1224,8 @@ func launch(launch_velocity: Vector2) -> void:
 	just_released_charge = false
 	is_fallen = false
 	is_flipping = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_air_hold_timer = 0.0
@@ -1141,7 +1235,25 @@ func launch(launch_velocity: Vector2) -> void:
 	_stop_sound("charge_loop_sound")
 	velocity = launch_velocity
 	is_facing_right = launch_velocity.x > 0.0
+	visual_stretch = -0.65
+	squash = -0.25
 	_play_sound("pogostick_sound")
+
+	_spawn_pogo_cloud({
+		"amount": 16,
+		"color": Color(1.0, 0.92, 0.55, 0.95),
+		"color2": Color(1.0, 0.45, 0.2, 0.0),
+		"speed": 210.0,
+		"lifetime": 0.35,
+		"size": 6.0,
+		"gravity": 180.0,
+		"damping": 4.5,
+		"spread": PI * 2.0,
+		"direction": launch_velocity.angle()
+	})
+
+	_trigger_screen_shake(launch_shake_strength, 0.14)
+	_trigger_hitstop(wrecking_hitstop_time)
 
 
 # Wordt door de trampoline aangeroepen (Scripts/trampoline.gd)
@@ -1160,6 +1272,8 @@ func spring(hoogte_px: float) -> void:
 
 	is_charging = false
 	just_released_charge = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
@@ -1298,6 +1412,8 @@ func _on_land() -> void:
 
 		is_fallen = true
 		is_charging = false
+		_charged_release_buffer_timer = 0.0
+		_buffered_jump_charge = 0.0
 		_charge_momentum_timer = 0.0
 		_landing_grip_timer = 0.0
 		current_jump_charge = 0.0
@@ -1443,21 +1559,30 @@ func _update_all_collisions() -> void:
 	_update_part_hitboxes()
 
 
+# Pat wordt elk frame getekend. Alle vormen gaan in een lijst driehoeken (Scripts/gebakken_vormen.gd),
+# zodat Pat 1-2 draw calls kost in plaats van ~80 (elke antialiased lijn/cirkel was er een).
+var _tekenlijst := GebakkenVormenScript.Driehoeken.new()
+const GebakkenVormenScript = preload("res://Scripts/gebakken_vormen.gd")
+
 func _draw():
+	var d := _tekenlijst
 	for crack in active_cracks:
 		var alpha: float = clampf(crack.life, 0.0, 1.0)
 		var local_origin := to_local(crack.world_pos)
 		for seg in crack.segments:
-			draw_line(local_origin + seg[0], local_origin + seg[1], Color(0.1, 0.1, 0.12, alpha), 2.5)
+			d.lijn(local_origin + seg[0], local_origin + seg[1], Color(0.1, 0.1, 0.12, alpha), 2.5)
 
 	if is_dead:
+		d.teken(get_canvas_item())
 		return
 
 	# Subtiele landings-schaduw recht onder Pat zodat je op smalle platforms kunt mikken
 	if _has_landing_shadow and show_landing_shadow:
 		var shadow_local := to_local(_landing_shadow_world)
 		var half_w: float = lerpf(8.0, 18.0, _landing_shadow_alpha)
-		draw_line(shadow_local + Vector2(-half_w, -1.0), shadow_local + Vector2(half_w, -1.0), Color(0.05, 0.08, 0.12, _landing_shadow_alpha), 3.5)
+		d.lijn(shadow_local + Vector2(-half_w, -1.0), shadow_local + Vector2(half_w, -1.0), Color(0.05, 0.08, 0.12, _landing_shadow_alpha), 3.5)
+	# Scheurtjes en schaduw staan in wereldhoeken: eerst tekenen, dan pas Pat zelf draaien
+	d.teken(get_canvas_item())
 
 	var p := _get_pose_data()
 	var S: float = p.S
@@ -1480,28 +1605,28 @@ func _draw():
 	# Een lichte silhouetrand achter de hele houding; de botsvlakken blijven gelijk.
 	var outline_col: Color = kleuren.outline if kleuren else Color.WHITE
 	for deel in [[p.shoulder, p.hip], [p.hip, p.knee], [p.knee, p.foot], [p.shoulder, p.elbow], [p.elbow, p.hand], [handle, Vector2(0, -4)], [handle + Vector2(-7, 0), handle + Vector2(6, 0)]]:
-		draw_line(deel[0], deel[1], outline_col, 7.2, true)
+		d.lijn(deel[0], deel[1], outline_col, 7.2, true)
 		for punt in deel:
-			draw_circle(punt, 3.6, outline_col, true, -1, true)
-	draw_line(spring_bot, spring_top, outline_col, 10.0, true)
-	draw_circle(p.head + Vector2(0, -1.7 if kleuren else 0.0), 8.8, outline_col, true, -1, true)
-	draw_line(Vector2(0, -4), spring_bot, col_metal, 3.6, true)
-	draw_rect(Rect2(-3.5, -4, 7, 4), col_black)
-	draw_line(handle, spring_top, col_metal, 3.0)
+			d.cirkel(punt, 3.6, outline_col, true)
+	d.lijn(spring_bot, spring_top, outline_col, 10.0, true)
+	d.cirkel(p.head + Vector2(0, -1.7 if kleuren else 0.0), 8.8, outline_col, true)
+	d.lijn(Vector2(0, -4), spring_bot, col_metal, 3.6, true)
+	d.rect(Rect2(-3.5, -4, 7, 4), col_black)
+	d.lijn(handle, spring_top, col_metal, 3.0)
 
 	var spring_h: float = spring_bot.y - spring_top.y
-	draw_rect(Rect2(-4, spring_top.y, 8, spring_h), col_dark)
+	d.rect(Rect2(-4, spring_top.y, 8, spring_h), col_dark)
 
 	var coils := 9
 	for i in range(coils):
 		var y0: float = spring_top.y + spring_h * (float(i) / coils)
 		var y1: float = y0 + spring_h / coils * 0.7
-		draw_line(Vector2(-3.5, y1), Vector2(3.5, y0), col_spring, 2.0)
+		d.lijn(Vector2(-3.5, y1), Vector2(3.5, y0), col_spring, 2.0)
 
-	draw_line(handle + Vector2(-7, 0), handle + Vector2(6, 0), col_metal, 3.0)
-	draw_circle(handle + Vector2(-7, 0), 1.8, col_black)
-	draw_circle(handle + Vector2(6, 0), 1.8, col_black)
-	draw_line(footrest + Vector2(-6, 0), footrest + Vector2(6, 0), col_metal, 3.0)
+	d.lijn(handle + Vector2(-7, 0), handle + Vector2(6, 0), col_metal, 3.0)
+	d.cirkel(handle + Vector2(-7, 0), 1.8, col_black)
+	d.cirkel(handle + Vector2(6, 0), 1.8, col_black)
+	d.lijn(footrest + Vector2(-6, 0), footrest + Vector2(6, 0), col_metal, 3.0)
 
 	var t: float = 5.4
 	var limbs = [
@@ -1513,12 +1638,12 @@ func _draw():
 	]
 
 	for l in limbs:
-		draw_line(l[0], l[1], col_black, t, true)
-		draw_circle(l[0], t / 2.0, col_black, true, -1, true)
-		draw_circle(l[1], t / 2.0, col_black, true, -1, true)
+		d.lijn(l[0], l[1], col_black, t, true)
+		d.cirkel(l[0], t / 2.0, col_black, true)
+		d.cirkel(l[1], t / 2.0, col_black, true)
 
 	var head: Vector2 = p.head
-	draw_circle(head, 6.8, col_black, true, -1, true)
+	d.cirkel(head, 6.8, col_black, true)
 
 	if kleuren:
 		head.y -= 2.8
@@ -1531,10 +1656,11 @@ func _draw():
 		var a: float = PI + PI * i / 12.0
 		pts.append(head + Vector2(cos(a), sin(a)) * 7.5 + Vector2(0, 0.5))
 
-	draw_polyline(pts, Color("DE7519"), 1.8, true)
-	draw_colored_polygon(pts, col_helmet)
-	draw_arc(head, 5.4, 3.75, 4.56, 10, Color("FFF6AF"), 1.7, true)
-	draw_line(head + Vector2(-8, 0.5), head + Vector2(11, 0.5), col_helmet, 2.8, true)
+	d.polylijn(pts, Color("DE7519"), 1.8, true)
+	d.poly(pts, col_helmet)
+	d.boog(head, 5.4, 3.75, 4.56, 10, Color("FFF6AF"), 1.7, true)
+	d.lijn(head + Vector2(-8, 0.5), head + Vector2(11, 0.5), col_helmet, 2.8, true)
+	d.teken(get_canvas_item())
 
 	if Engine.is_editor_hint() and show_collision_guide:
 		for i in range(_pogo_shapes.size()):
@@ -1605,6 +1731,8 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	is_springing = false
 	is_fallen = false
 	_has_landing_shadow = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_air_hold_timer = 0.0
@@ -1629,6 +1757,8 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	if has_node("DeathEffect"):
 		if splat_normal != Vector2.ZERO:
 			$DeathEffect.trigger_splat(splat_normal)
+			_trigger_screen_shake(splat_shake_strength, splat_shake_duration)
+			_trigger_hitstop(splat_hitstop_time)
 		else:
 			$DeathEffect.trigger()
 
@@ -1638,6 +1768,12 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 
 func respawn() -> void:
 	is_dead = false
+	_hitstop_token += 1
+	Engine.time_scale = 1.0
+	_is_shaking = false
+	_shake_time = 0.0
+	if camera_node:
+		camera_node.offset = Vector2.ZERO
 
 	_stop_sound("charge_sound")
 	_stop_sound("charge_loop_sound")
@@ -1655,6 +1791,8 @@ func respawn() -> void:
 	is_springing = false
 	is_fallen = false
 	_has_landing_shadow = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_terrain_radius_blend = 0.0
@@ -1705,6 +1843,8 @@ func _voltooi_level() -> void:
 	has_started = false
 	velocity = Vector2.ZERO
 	is_charging = false
+	_charged_release_buffer_timer = 0.0
+	_buffered_jump_charge = 0.0
 	_charge_momentum_timer = 0.0
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)

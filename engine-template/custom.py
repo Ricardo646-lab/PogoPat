@@ -57,7 +57,7 @@ disable_advanced_gui = "yes"
 # Classes the game doesn't use. Disabling a class also disables every class
 # that inherits from it (so TileSetSource must stay on for TileSetAtlasSource).
 #
-#   pogo_pat.gdbuild      (default, 137 classes) = the Pacey Pat list minus
+#   pogo_pat.gdbuild      (default, 136 classes - CPUParticles2D enabled) = the Pacey Pat list minus
 #                         what PogoPat uses, plus groups 1-3 from
 #                         Docs/KLEINERE_BUILD.md (unused 2D nodes, shapes and
 #                         texture types). Low risk.
