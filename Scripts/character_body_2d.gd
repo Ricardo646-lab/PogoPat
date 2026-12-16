@@ -90,8 +90,19 @@ var is_charging: bool = false
 @export_group("Launch")
 @export var launch_gravity_scale: float = 0.3
 @export var launch_fly_time: float = 1.5
+@export var wrecking_hitstop_time: float = 0.15
+@export var launch_shake_strength: float = 7.0
+@export var splat_hitstop_time: float = 0.1
+@export var splat_shake_strength: float = 20.0
+@export var splat_shake_duration: float = 0.5
 var is_launched: bool = false
 var launch_timer: float = 0.0
+
+var _shake_time: float = 0.0
+var _shake_duration: float = 0.0
+var _shake_strength: float = 0.0
+var _is_shaking: bool = false
+var _hitstop_token: int = 0
 
 # --- Trampoline (Scripts/trampoline.gd) ---
 @export_group("Trampoline")
@@ -223,6 +234,55 @@ func _ready():
 		poki.call("gameLoadingFinished")
 
 	PokiEvents.level_started(GameManager.current_level)
+
+
+func _process(delta: float) -> void:
+	if Engine.is_editor_hint() or not _is_shaking:
+		return
+	if get_tree().paused or camera_node == null:
+		if camera_node:
+			camera_node.offset = Vector2.ZERO
+		_is_shaking = false
+		return
+
+	var unscaled_delta: float = delta / maxf(Engine.time_scale, 0.001)
+	_shake_time = maxf(0.0, _shake_time - unscaled_delta)
+
+	if _shake_time > 0.0 and _shake_duration > 0.0:
+		var progress: float = _shake_time / _shake_duration
+		var current_amp: float = _shake_strength * progress * progress
+		camera_node.offset = Vector2(
+			randf_range(-current_amp, current_amp),
+			randf_range(-current_amp, current_amp)
+		)
+	else:
+		camera_node.offset = Vector2.ZERO
+		_is_shaking = false
+
+
+func _trigger_screen_shake(strength: float, duration: float) -> void:
+	if camera_node == null or strength <= 0.0 or duration <= 0.0:
+		return
+	_shake_strength = maxf(_shake_strength, strength)
+	_shake_duration = duration
+	_shake_time = duration
+	_is_shaking = true
+
+
+func _trigger_hitstop(duration: float, slow_scale: float = 0.04) -> void:
+	if duration <= 0.0:
+		return
+	_hitstop_token += 1
+	var token := _hitstop_token
+	Engine.time_scale = slow_scale
+	await get_tree().create_timer(duration, true, false, true).timeout
+	if token == _hitstop_token and is_inside_tree() and not get_tree().paused:
+		Engine.time_scale = 1.0
+
+
+func _exit_tree() -> void:
+	_hitstop_token += 1
+	Engine.time_scale = 1.0
 
 
 func _setup_collisions() -> void:
@@ -1175,7 +1235,25 @@ func launch(launch_velocity: Vector2) -> void:
 	_stop_sound("charge_loop_sound")
 	velocity = launch_velocity
 	is_facing_right = launch_velocity.x > 0.0
+	visual_stretch = -0.65
+	squash = -0.25
 	_play_sound("pogostick_sound")
+
+	_spawn_pogo_cloud({
+		"amount": 16,
+		"color": Color(1.0, 0.92, 0.55, 0.95),
+		"color2": Color(1.0, 0.45, 0.2, 0.0),
+		"speed": 210.0,
+		"lifetime": 0.35,
+		"size": 6.0,
+		"gravity": 180.0,
+		"damping": 4.5,
+		"spread": PI * 2.0,
+		"direction": launch_velocity.angle()
+	})
+
+	_trigger_screen_shake(launch_shake_strength, 0.14)
+	_trigger_hitstop(wrecking_hitstop_time)
 
 
 # Wordt door de trampoline aangeroepen (Scripts/trampoline.gd)
@@ -1679,6 +1757,8 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	if has_node("DeathEffect"):
 		if splat_normal != Vector2.ZERO:
 			$DeathEffect.trigger_splat(splat_normal)
+			_trigger_screen_shake(splat_shake_strength, splat_shake_duration)
+			_trigger_hitstop(splat_hitstop_time)
 		else:
 			$DeathEffect.trigger()
 
@@ -1688,6 +1768,12 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 
 func respawn() -> void:
 	is_dead = false
+	_hitstop_token += 1
+	Engine.time_scale = 1.0
+	_is_shaking = false
+	_shake_time = 0.0
+	if camera_node:
+		camera_node.offset = Vector2.ZERO
 
 	_stop_sound("charge_sound")
 	_stop_sound("charge_loop_sound")
