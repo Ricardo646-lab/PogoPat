@@ -411,6 +411,17 @@ func _spawn_pogo_cloud(burst_config: Dictionary) -> void:
 	var feet_pos := global_position + Vector2(0, feet_y)
 	get_node("/root/Spark").call("burst", feet_pos, burst_config)
 
+func _get_pogo_tip_local() -> Vector2:
+	var feet = Vector2(0, feet_y)
+	var pivot = Vector2(0, -36.0 * pivot_blend * draw_scale)
+	return feet + pivot - pivot.rotated(angle)
+
+
+func _update_max_jump_particles_transform() -> void:
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.position = _get_pogo_tip_local()
+		$MaxJumpParticles.rotation = angle
+
 
 # Feest bij de finishvlag: drie wolkjes confetti vanaf de vlag.
 func _vier_finish() -> void:
@@ -866,6 +877,8 @@ func _physics_process(delta):
 		_stop_sound("charge_sound")
 		_stop_sound("charge_loop_sound")
 
+		var jump_ratio = inverse_lerp(min_jump_force, max_jump_force, current_jump_charge)
+
 		var jump_vec := Vector2(0.0, current_jump_charge).rotated(angle)
 		var same_dir_bonus: float = 0.0
 		if velocity.x != 0.0 and signf(velocity.x) == signf(jump_vec.x):
@@ -912,6 +925,10 @@ func _physics_process(delta):
 
 		_play_sound("pogostick_sound")
 
+		if jump_ratio >= 0.99 and has_node("MaxJumpParticles"):
+			_update_max_jump_particles_transform() 
+			$MaxJumpParticles.trigger()
+
 	visual_stretch = move_toward(visual_stretch, 0.0, 8.0 * delta)
 	squash = move_toward(squash, 0.0, 3.0 * delta)
 	var target_tuck: float = 1.0 if is_flipping else (0.35 if is_big_jump else 0.0)
@@ -925,6 +942,9 @@ func _physics_process(delta):
 	check_trap_collision()
 	if is_dead:
 		return
+
+	if has_node("MaxJumpParticles") and $MaxJumpParticles.is_active and velocity.y >= 0.0:
+		$MaxJumpParticles.stop_trail()
 
 	if kleuren and _landt_op_finish():
 		_voltooi_level()
@@ -950,7 +970,8 @@ func _physics_process(delta):
 			_set_grounded_pose(angle, next_pivot)
 		else:
 			pivot_blend = next_pivot
-
+			
+	_update_max_jump_particles_transform()
 	_update_all_collisions()
 	_update_landing_shadow()
 	queue_redraw()
@@ -1054,6 +1075,8 @@ func _landt_op_finish() -> bool:
 func launch(launch_velocity: Vector2) -> void:
 	if is_dead or level_finished or is_launched:
 		return
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop_trail()
 	is_launched = true
 	launch_timer = 0.0
 	is_springing = false
@@ -1222,6 +1245,8 @@ func _on_land() -> void:
 		if bad_landing_kills:
 			die()
 			return
+
+	
 		is_fallen = true
 		is_charging = false
 		_landing_grip_timer = 0.0
@@ -1238,6 +1263,9 @@ func _on_land() -> void:
 
 	_hulp_op_rand()
 
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop_trail()
+		
 	# Rem horizontale vaart af na een grote sprong zodat je op kleine platforms blijft staan
 	if was_big:
 		velocity.x *= (1.0 - landing_brake_strength)
@@ -1531,6 +1559,9 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	_air_hold_dir = 0.0
 	PokiEvents.player_died()
 
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
+
 	_stop_sound("charge_sound")
 	_stop_sound("charge_loop_sound")
 
@@ -1589,6 +1620,10 @@ func respawn() -> void:
 	visual_stretch = 0.0
 	squash = 0.0
 	charge_changed.emit(0.0)
+	_update_max_jump_particles_transform()
+
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
 	_update_all_collisions()
 	reset_physics_interpolation()
 
@@ -1621,6 +1656,9 @@ func _voltooi_level() -> void:
 	is_charging = false
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
+
+	if has_node("MaxJumpParticles"):
+		$MaxJumpParticles.stop()
 
 	if has_node("/root/PokiSDK"):
 		get_node("/root/PokiSDK").call("gameplayStop")

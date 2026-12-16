@@ -14,8 +14,11 @@
 [ext_resource type="AudioStream" uid="uid://ck2nb7wtspqrk" path="res://Wav Sounds/snapping-stick5.wav" id="9_81bqa"]
 [ext_resource type="Texture2D" uid="uid://dx6k7nv3ckkly" path="res://Sprites/Sky.jpg" id="9_p6pjf"]
 [ext_resource type="AudioStream" uid="uid://dsm31ajqsoae8" path="res://Wav Sounds/snapping-stick1.wav" id="10_5pcch"]
+[ext_resource type="Texture2D" uid="uid://dkjev1x51rxie" path="res://Particles/soft_circle.tres" id="14_8r6kd"]
+[ext_resource type="Script" uid="uid://cwtthod3jmycd" path="res://Scripts/max_jump_particles.gd" id="14_tfod6"]
 [ext_resource type="Script" uid="uid://bh20rythjx2i4" path="res://Scripts/stars_ui.gd" id="16_ktnig"]
 [ext_resource type="Script" uid="uid://wcd4rgj7pjuv" path="res://Scripts/settings_button.gd" id="16_ms3ee"]
+[ext_resource type="Texture2D" uid="uid://buda7ods35l10" path="res://Particles/ray_streak.tres" id="16_rajel"]
 [ext_resource type="Script" uid="uid://b5w7ehjn2yg75" path="res://Scripts/jump_hint.gd" id="18_8r6kd"]
 [ext_resource type="PackedScene" uid="uid://c45j7ach0tm55" path="res://Scenes/VolumeWidget.tscn" id="18_x3xnh"]
 [ext_resource type="Shader" path="res://Scripts/vlag_wind.gdshader" id="20_vlag"]
@@ -35,6 +38,42 @@ size = Vector2(421, 23)
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_vlag"]
 shader = ExtResource("20_vlag")
+
+[sub_resource type="Curve" id="Curve_o4ewx"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1460675), -0.8539325, 0.0, 1, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_dmjao"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="Curve" id="Curve_dmjao"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.1460675), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_iau11"]
+colors = PackedColorArray(1, 1, 1, 0.9411765, 1, 0.8352941, 0.30980393, 1)
+
+[sub_resource type="Gradient" id="Gradient_o4ewx"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="Curve" id="Curve_1jfgl"]
+_limits = [0.0, 1.25, 0.0, 1.0]
+_data = [Vector2(0, 0.4044944), 0.0, 0.0, 0, 0, Vector2(0.25, 1), 0.0, 0.0, 0, 0, Vector2(1, 1.25), 0.0, 0.0, 0, 0]
+point_count = 3
+metadata/_snap_count = 25
+
+[sub_resource type="Gradient" id="Gradient_h7iy3"]
+colors = PackedColorArray(1, 1, 1, 0.8627451, 1, 0.75686276, 0.02745098, 0)
+
+[sub_resource type="Curve" id="Curve_h7iy3"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.20224726), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_sqkrh"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="Gradient" id="Gradient_u2mux"]
+colors = PackedColorArray(1, 1, 1, 0.8627451, 1, 1, 1, 0)
 
 [node name="Game" type="Node2D" unique_id=1397552547]
 script = ExtResource("1_gen")
@@ -88,6 +127,119 @@ max_shake = 4.0
 [node name="DeathEffect" type="Node2D" parent="Player" unique_id=1208535131]
 z_index = 2
 script = ExtResource("7_dl4b5")
+
+[node name="MaxJumpParticles" type="Node2D" parent="Player" unique_id=668312576]
+position = Vector2(0, 54.666668)
+script = ExtResource("14_tfod6")
+enabled = true
+
+[node name="MaxJumpBurst" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=2110710184]
+emitting = false
+amount = 16
+texture = ExtResource("14_8r6kd")
+lifetime = 0.35000000000000003
+one_shot = true
+explosiveness = 0.95
+emission_shape = 3
+emission_rect_extents = Vector2(14, 2)
+direction = Vector2(0, -1)
+spread = 75.0
+gravity = Vector2(0, -40)
+initial_velocity_min = 110.0
+initial_velocity_max = 190.0
+damping_min = 180.0
+damping_max = 240.0
+scale_amount_min = 0.6
+scale_amount_curve = SubResource("Curve_o4ewx")
+color_ramp = SubResource("Gradient_dmjao")
+
+[node name="MaxJumpTrail" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=512126524]
+emitting = false
+amount = 36
+texture = ExtResource("14_8r6kd")
+lifetime = 0.35000000000000003
+direction = Vector2(0, 1)
+spread = 25.0
+gravity = Vector2(0, -20)
+initial_velocity_min = 10.0
+initial_velocity_max = 30.0
+scale_amount_min = 0.55
+scale_amount_max = 0.9
+scale_amount_curve = SubResource("Curve_dmjao")
+color = Color(1, 0.8352941, 0.30980393, 1)
+color_ramp = SubResource("Gradient_iau11")
+
+[node name="MaxJumpSparks" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=1354840815]
+emitting = false
+amount = 22
+texture = ExtResource("14_8r6kd")
+lifetime = 0.35000000000000003
+emission_shape = 1
+emission_sphere_radius = 10.0
+direction = Vector2(0, 1)
+spread = 75.0
+gravity = Vector2(0, 180)
+initial_velocity_min = 120.0
+initial_velocity_max = 240.0
+damping_max = 180.0
+scale_amount_min = 0.22
+scale_amount_max = 0.42
+color = Color(1, 0.92156863, 0.23137255, 1)
+color_ramp = SubResource("Gradient_o4ewx")
+
+[node name="MaxJumpFlash" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=1726401796]
+emitting = false
+amount = 1
+texture = ExtResource("14_8r6kd")
+lifetime = 0.11
+one_shot = true
+explosiveness = 1.0
+gravity = Vector2(0, 0)
+scale_amount_min = 3.5
+scale_amount_max = 3.5
+scale_amount_curve = SubResource("Curve_1jfgl")
+color = Color(1, 0.75686276, 0.02745098, 1)
+color_ramp = SubResource("Gradient_h7iy3")
+
+[node name="MaxJumpRays" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=672498833]
+emitting = false
+amount = 14
+texture = ExtResource("16_rajel")
+lifetime = 0.14
+one_shot = true
+explosiveness = 0.98
+emission_shape = 1
+emission_sphere_radius = 10.0
+particle_flag_align_y = true
+direction = Vector2(0, -1)
+spread = 80.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 550.0
+initial_velocity_max = 850.0
+damping_min = 600.0
+damping_max = 800.0
+scale_amount_min = 0.8
+scale_amount_max = 1.4
+scale_amount_curve = SubResource("Curve_h7iy3")
+color = Color(1, 0.9607843, 0.6156863, 1)
+color_ramp = SubResource("Gradient_sqkrh")
+
+[node name="MaxJumpSpeedLines" type="CPUParticles2D" parent="Player/MaxJumpParticles" unique_id=828482762]
+emitting = false
+amount = 18
+texture = ExtResource("16_rajel")
+lifetime = 0.14
+emission_shape = 3
+emission_rect_extents = Vector2(35, 10)
+particle_flag_align_y = true
+direction = Vector2(0, 1)
+spread = 4.0
+initial_velocity_min = 120.0
+initial_velocity_max = 240.0
+scale_amount_min = 0.9
+scale_amount_max = 1.5
+color = Color(1, 0.9607843, 0.6156863, 1)
+color_ramp = SubResource("Gradient_u2mux")
 
 [node name="SkyBackgroundLayer" type="CanvasLayer" parent="." unique_id=747764572]
 layer = -10
