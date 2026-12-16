@@ -20,7 +20,10 @@ Elk level is met de hand ontworpen (geen willekeurige generator meer) en bestaat
 | Zwevende blokken | alleen boven veilige grond, **nooit recht boven spikes** |
 | Bewegend platform | kuil eronder ≥ **17 breed** (anders spring je eroverheen) |
 | Lift | klif ≥ **9 hoog** (anders spring je erop) |
+| Trampoline (`TRAMPING(h)`, `TRAMPING-DAK(h)`, `+TRAMPING(h)`) | **oranje met een blauwe veer**, springt altijd even hoog (dezelfde sprong, niets om te leren): h = rijen tussen de mat en de geheime ster (of het dak), **12–16**. Lager mag niet: dan pak je de ster met een volle sprong (max ~7 omhoog). Als bijlage bij een kuil hangt de mat **in** de kuil, op routehoogte |
 | Decoratie | **geen** (afleidend). Alleen groene pijlborden in torens/schachten |
+| Checkpoint | **vanaf level 2**, automatisch of zelf gekozen (zie 2.11): eentje op de helft van de route en, als er daarna nog een link stuk komt, eentje pal daarvoor. Ga je dood, dan kom je bij je laatste checkpoint terug |
+| Trampoline en finish | een trampoline staat **minstens 8 kolommen voor het finishgebied**: de sprong draagt je een paar kolommen opzij en mag je nooit op de vlag laten landen |
 | Begin en eind | hoge muur (20 rijen boven het hoogste punt), niet uit het level te springen |
 | Grond | loopt altijd door tot ver onder beeld, geen gaten zonder bodem |
 
@@ -55,7 +58,7 @@ START(kort) · KUIL(5,1)+HANGZAAG(2,3,normaal,normaal) · OP(3,4) · FINISH(piek
 - `A+B@plek` – zelfde, maar op een bepaalde plek binnen `A` (bv. `@richel 2`, `@trede 1,3`, `@kuil 2`, `@2`).
 - **Vloer** = de grondhoogte waar je op dat moment staat. Hoogtes zijn in tiles; `+` = omhoog.
 - Na elke bouwsteen ga je verder op de vloerhoogte waarop die bouwsteen eindigt (kolom "Hoogte" hieronder).
-- In de ASCII-voorbeelden: `#` grond, `^` spikes, `.` lucht, `S` zaag, `W` ophangpunt kogel, `=` platformbaan.
+- In de ASCII-voorbeelden: `#` grond, `^` spikes, `.` lucht, `S` zaag, `W` ophangpunt kogel, `=` platformbaan, `T` trampoline, `*` geheime ster.
 
 **Waarden die vaker terugkomen**
 
@@ -110,7 +113,7 @@ OP(3,4):        AF(2,3):        HEUVEL(+1,+1,-2):        TRAP(3,2,3):
 
 | Bouwsteen | Parameters | Breedte | Hoogte | Beschrijving |
 |---|---|---|---|---|
-| `KUIL(w,d)` | w 3–6 (vanaf 50: 3–8), d 1–3 | w+2 | 0 | Spike-kuil w breed, d diep, spikes op de bodem, 2 vlak erna. `+HANGZAAG` hangt boven het midden van de kuil. |
+| `KUIL(w,d)` | w 3–6 (vanaf 50: 3–8), d 1–3 of -1 | w+2 | 0 | Spike-kuil w breed, d diep, spikes op de bodem, 2 vlak erna. Bij d = -1 ligt de bodem één tegel boven de route, zonder hoogteverschil na de spikes. `+HANGZAAG` hangt boven het midden van de kuil. |
 | `KUIL-OP(w,h)` | w 3–6 (vanaf 50: 3–8), h −5…+5 (vanaf 50: +6) | w+2 | +h | Kuil (1 diep), de overkant ligt h hoger (negatief = lager). Landing 2 breed. |
 | `DAL(w,d,s)` | w ≥ 6, d 2–5, s 0–(w−2) | w+2 | 0 | Dal met steile wanden, s spikes midden op de bodem. Eruit = d omhoog. |
 | `PILAREN(h1/h2/…,b,g1/g2/…)` | hoogte per pilaar 1–5 (vanaf 50: 6), breedte b 1–3, gaten g 3–6 (vanaf 50: 8); er is 1 gat meer dan pilaren | som(g) + n·b + 2 | 0 | Pilaren boven spike-kuilen (1 diep). Gat 1 = vóór de eerste pilaar, het laatste gat = na de laatste pilaar. |
@@ -204,7 +207,77 @@ SCHACHT(12,op,4):
 ```
 Toren: vloeren 6 rijen uit elkaar (5 rijen lucht), gat naar boven 4 breed, opstapje 2×2 tegen de muur (van opstapje naar volgende vloer = 4 omhoog). `omlaag` = gespiegeld, je valt door de gaten.
 
-### 2.9 Vormen
+### 2.9 Trampoline en de geheime ster
+
+De trampoline is **oranje met een blauwe veer** in elk level (zo herken je hem meteen) en de mat wiebelt rustig op en neer,
+ook als er niemand op staat. Je landt op de mat en hij schiet je recht omhoog, precies tot de
+**geheime blauwe ster**. De sprong is uit h berekend (niet uit een vaste kracht), dus altijd even
+hoog: er is niets aan te leren.
+
+| Bouwsteen | Parameters | Breedte | Hoogte | Beschrijving |
+|---|---|---|---|---|
+| `TRAMPING(h)` | h 12–16 = rijen tussen de mat en de ster | 14 | 0 | Vlakke route (je loopt er gewoon langs door), een richel **4 rijen hoger** met de trampoline erop, en recht boven de mat de **geheime blauwe ster** h rijen boven de mat. De sprong wordt uit h berekend, dus de ster is altijd te halen en nooit met een gewone sprong. De bouwsteen is breed (14) omdat je in de lucht een paar kolommen opzij kunt sturen: links en rechts moet je veilig kunnen landen. |
+| `TRAMPING-DAK(h)` | h 12–16 = rijen tussen de mat en het dak | 14 | 0 | Zelfde trampoline, maar de geheime ster staat **op het dak van een gebouw** naast de mat. Het dak is h rijen boven de mat en je landt erop: de sprong komt 3 rijen boven het dak uit, dus je stuitert er niet tegenaan. Het dak begint direct naast de mat (anders stoot je hoofd). |
+| `+TRAMPING(h)` | h 12–16 = rijen tussen de mat en de ster | 0 | 0 | Bijlage bij een **kuil** (`KUIL(w,d)+TRAMPING(h)`): de mat (3 breed) hangt in de opening van de kuil, met zijn bovenkant op de hoogte van de route. Je stapt er vanaf de route zo op; mis je de mat, dan val je in de spikes. |
+
+```
+TRAMPING(12):
+.......*......   <- de geheime ster (blauw), 12 + 4 rijen boven de route, net rechts van de mat
+..............
+..............
+....TTT.......   <- trampoline (3 breed) op de richel; links en rechts tegels om op te landen
+....#####.....   <- richel (5 breed), 4 rijen boven de route
+..............
+..............
+##############   <- de route: vlak en 14 breed. Ervoor en ernaast blijft ruimte over om te
+                    landen als je in de lucht opzij stuurt (anders val je in een kuil van de buur)
+
+TRAMPING-DAK(12):
+..........*...   <- de geheime ster (blauw) staat midden op het dak
+.......######.   <- het dak (6 breed), 12 rijen boven de mat; hier land je op
+..............
+....TTT.......   <- trampoline (3 breed) op de richel, direct tegen het gebouw aan
+....#####.....   <- richel (5 breed), 4 rijen boven de route
+..............
+..............
+##############   <- de route: vlak en 14 breed (het gebouw teken je achter de route)
+
+KUIL(5,3)+TRAMPING(12):
+..*....   <- de geheime ster (blauw), 12 rijen boven de mat, net rechts van het midden
+........
+........
+##TTT##.   <- de mat ligt tegen de linkerrand van de kuil, op routehoogte
+##...##.
+##^^^##.   <- de spikes liggen op de bodem van de kuil
+```
+* De richel ligt **boven veilige grond** (regel uit hoofdstuk 1) en nooit boven spikes.
+* 4 rijen is een bewuste uitzondering op de regel "minstens 5 rijen lucht onder een plafond": je moet er met een **hossende sprong** onderdoor kunnen (de speler-botsing is ~3 rijen hoog, een hop gaat ~25 px omhoog).
+* Op de richel kom je met een gewone opgeladen sprong van 4 omhoog: spring **naast** de richel omhoog en stuur in de lucht bij; eronder springen stoot je hoofd.
+* De sprong is altijd even hoog en komt precies tot de ster. In de lucht kun je een beetje bijsturen (zoals bij een grote sprong), de landing is normaal (geen dood, geen omvallende sprong).
+* De ster hangt een stukje **rechts van het midden** van de mat: in de lucht stuur je bij (spelers houden bijna altijd een richting vast), dus daar kom je langs. De ster heeft een ruimere magneet (190 px) zodat je hem ook pakt als je niet precies goed uitkomt; vanaf de richel is hij met een volle sprong nog steeds niet te pakken.
+* `TRAMPING-DAK`: het dak begint direct naast de mat en de sprong komt 3 rijen boven het dak uit (bij `TRAMPING` is een halve rij genoeg: die ster pak je in de lucht). Zo stuitert de speler niet tegen de zijkant van het dak en kan hij er met zijn hele lijf overheen. Op het dak moet je wel **opzij sturen**, anders val je terug op de mat.
+* Houd de **buren laag**: komt er grond binnen ~3 rijen onder/boven de ster naast deze bouwsteen, dan kun je de ster vanaf daar pakken en is de trampoline zinloos.
+* Zet de trampoline **niet vlak voor de finish** (minstens 8 kolommen ervoor, zie de regel in hoofdstuk 1): de sprong draagt je een paar kolommen opzij, dus anders zet je de speler zo op de vlag.
+* De ster is een **vierde, blauwe ster**: hij telt **niet** mee voor de 3 sterren van het level. Hij staat los in de HUD (blauw vakje rechts van de gele), wordt apart opgeslagen (eenmaal gevonden = altijd gevonden) en is te zien als badge in de levelkeuze.
+* Op de richel en op het dak komt nooit een gewone ster (de generator houdt die kolommen vrij).
+
+### 2.11 Checkpoints
+
+**Zelf plaatsen zonder code**: speel in Godot, sta op veilige grond en druk op **C**.
+De vlag verschijnt als test. Noteer uit Output de waarden X (level), Y (kolom), Z (rij).
+Stop het spel. Open Scenes/Game.tscn, kies de bovenste node Game, open Checkpoint Spots
+in de Inspector, voeg een element toe en vul X, Y, Z in. Sla de scène op.
+Eén of twee geldige plekken vervangen de automatische vlaggen voor dat level.
+
+Alternatief: zet bijvoorbeeld `CHECKPOINT(19,0)` tussen twee bouwstenen van level 3,
+met dezelfde scheidingstekens ( · ). Draai py -3 Docs/check_levels.py en daarna
+py -3 Docs/export_levels.py. Dit neemt geen ruimte in. De Inspector heeft voorrang.
+Geen geldige plek? Dan kiest het spel automatisch: halverwege en zo mogelijk vóór gevaar.
+Handmatig kan alleen op vaste grond buiten gevaar en buiten de trampolinekolommen.
+Automatisch kan bij ruimtegebrek ook dichter bij sterren of gevaar worden gekozen.
+Een blauwe vlag wordt groen bij aanraking. Al verzamelde sterren vóór de vlag blijven behouden.
+
+### 2.12 Vormen
 
 Elk level heeft één vorm: `KLIM` · `AFDALING` · `VALLEI` (omlaag, dan omhoog) · `BERG` (omhoog, dan omlaag) · `GOLF` (steeds op en neer) · `PLATEAU` (hoog en druk) · `TRAPPEN` · `ZIGZAG` (toren/schacht) · `KLOOF` (grote sprongen) · `RACE` (snel en lang).
 
@@ -216,14 +289,16 @@ Elk level heeft één vorm: `KLIM` · `AFDALING` · `VALLEI` (omlaag, dan omhoog
 
 | Level | Nieuw | | Level | Nieuw |
 |---|---|---|---|---|
-| 1 | hoppen, kleine stapjes | | 9 | dal + pilaren |
-| 2 | volle sprong | | 10 | toren |
+| 1 | één opgeladen sprong naar de vlag | | 9 | dal + pilaren |
+| 2 | volle sprong + spike-kuil met trampoline | | 10 | toren |
 | 3 | spike-kuilen | | 11 | hangzaag |
 | 4 | zaag | | 12 | kogel met splat-muur + kogel boven kuil |
-| 5 | verticale zaag | | 13 | schacht |
+| 5 | verticale zaag + dak-trampoline | | 13 | schacht |
 | 6 | sloopkogel | | 14 | snelle zaag + golf (tegenfase) |
 | 7 | bewegend platform | | 15 | lift naar beneden + meerdere platforms |
 | 8 | lift | | 16 | toren en schacht naar beneden |
+
+**Geheime ster (blauw)**: vanaf level 2 als vierde ster naast de 3 gewone. In de levels 2–20 staat hij in **elk** level: afwisselend los boven de mat (`TRAMPING`), op het dak van een gebouw (`TRAMPING-DAK`) of boven een spike-kuil (`+TRAMPING`). In de levels 21–100 staat hij nog in een paar latere levels (31, 45, 59, 73, 87). Die ster telt **niet** mee voor de 3 sterren van een level: hij staat los in de HUD (blauw vakje) en wordt apart opgeslagen (eenmaal gevonden = altijd gevonden). Zie hoofdstuk 2.9.
 
 **Variatie-regels** (worden met een script gecontroleerd):
 1. Vanaf level 17 minstens **3 verschillende soorten obstakels** per level.
@@ -235,11 +310,11 @@ Elk level heeft één vorm: `KLIM` · `AFDALING` · `VALLEI` (omlaag, dan omhoog
 
 | Wereld | Levels | Hoogtepunt | Lengte (tiles) |
 |---|---|---|---|
-| 1 De Bouwplaats | 1–10 | introductie | 23–59 |
-| 2 De Steengroeve | 11–20 | introductie, dan omhoog | 34–104 |
+| 1 De Bouwplaats | 1–10 | introductie | 15–73 |
+| 2 De Steengroeve | 11–20 | introductie, dan omhoog | 48–118 |
 | 3 De Zagerij | 21–30 | grote zaag-momenten | 37–79 |
 | 4 De Sloopwijk | 31–40 | kogel-momenten | 36–94 |
-| 5 De Hoogbouw | 41–50 | torens en schachten | 32–82 |
+| 5 De Hoogbouw | 41–50 | torens en schachten | 32–92 |
 | 6 De Kloof | 51–60 | grote sprongen (6 hoog / 8 ver) | 44–115 |
 | 7 De Fabriek | 61–70 | timing-combinaties | 38–96 |
 | 8 De Mijn | 71–80 | diep naar beneden | 37–79 |
@@ -248,115 +323,121 @@ Elk level heeft één vorm: `KLIM` · `AFDALING` · `VALLEI` (omlaag, dan omhoog
 
 Elk 10e level is een **finale** en eindigt hoger dan de start.
 
-**Sterren:** elk level heeft 3 sterren om op te pakken. `level_generator.gd` zet ze automatisch op ~¼, ½ en ¾ van de route, op een plek waar je kunt staan (of boven een bewegend platform), liefst buiten het bereik van zagen en kogels. Na een death komen ze terug. De tijden bij elk level (`⭐ 9 / 18`) worden niet meer voor sterren gebruikt.
+**Sterren:** elk level heeft 3 sterren om op te pakken. `level_generator.gd` zet ze automatisch op ~¼, ½ en ¾ van de route, op een plek waar je kunt staan (of boven een bewegend platform), liefst buiten het bereik van zagen en kogels. Ga je dood, dan komen de sterren die **na** je laatste checkpoint liggen terug (zie hoofdstuk 2.11); wat je al gepakt had blijft staan. De tijden bij elk level (`⭐ 9 / 18`) worden niet meer voor sterren gebruikt.
+
+**Checkpoints:** vanaf level 2; standaard kiest het spel maximaal twee plekken: eentje op de helft van de route en, als het daarna nog link wordt, eentje pal voor dat gevaarlijke stuk. Ga je dood, dan kom je bij je laatste checkpoint terug in plaats van bij de start. Zie hoofdstuk 2.11.
 
 ---
 
 ## 4. Alle levels
 
+Pas de routes hier aan, niet in het gegenereerde bestand. Voer vanuit de projectmap eerst
+`py -3 Docs/check_levels.py --schrijf` uit en daarna, bij 0 problemen,
+`py -3 Docs/export_levels.py`. Zet `(vast)` achter een sterrentijd om die te behouden.
+
 ### Wereld 1 – De Bouwplaats (introductie)
 
-**1. Eerste Hop** – KLIM · *onboarding, vlag op de berg al in beeld*
-`START(vlak) · OP(1,3) · OP(1,3) · OP(2,4) · FINISH(piek)`
-Profiel: ~25 tiles · hoogste +6 · laagste +0 · eind +6
-Tutorial-borden. ⭐ 9 / 18
+**1. Eerste Hop** – KLIM · *één hoge sprong naar een breed finishdak*
+`START(vlak) · OP(3,1) · FINISH(plateau)`
+Profiel: ~15 tiles · hoogste +3 · laagste +0 · eind +3
+Het hele dak telt, inclusief de eerste tegel. Geen trampoline of checkpoints. ⭐ 6 / 12
 
-**2. Opladen** – BERG · *nieuw: volle sprong*
-`START(kort) · OP(3,4) · OP(5,3) · AF(3,4) · AF(2,3) · FINISH(dal)`
-Profiel: ~23 tiles · hoogste +8 · laagste +0 · eind +1
-⭐ 9 / 18
+**2. Opladen** – BERG · *nieuw: volle sprong + spike-kuil met trampoline (geheime ster)*
+`START(kort) · OP(3,4) · KUIL(5,3)+TRAMPING(12) · OP(5,3) · AF(3,4) · AF(2,3) · FINISH(dal)`
+Profiel: ~30 tiles · hoogste +8 · laagste +0 · eind +1
+⭐ 10 / 20
 
 **3. Au!** – GOLF · *nieuw: spike-kuilen*
-`START(vlak) · KUIL(3,1) · HEUVEL(+1,-1) · KUIL(4,2) · OP(2,3) · KUIL-OP(5,-2) · FINISH(plateau)`
-Profiel: ~41 tiles · hoogste +2 · laagste -2 · eind +0
-⭐ 12 / 24
+`START(vlak) · TRAMPING(12) · KUIL(3,1) · HEUVEL(+1,-1) · KUIL(4,2) · OP(2,3) · KUIL(5,-1) · FINISH(plateau)`
+Profiel: ~55 tiles · hoogste +16 · laagste -2 · eind +2
+⭐ 14 / 28
 
 **4. Zaagje** – PLATEAU · *nieuw: zaag*
-`START(kort) · ZAAG(3,normaal,0,klein) · OP(2,6) · KUIL(3,2) · ZAAG(2,normaal,0,normaal) · HEUVEL(+1) · FINISH(piek)`
-Profiel: ~37 tiles · hoogste +5 · laagste +0 · eind +5
-⭐ 13 / 26
+`START(kort) · ZAAG(3,normaal,0,klein) · OP(2,6) · KUIL(3,2) · TRAMPING(15) · VLAK(8) · FINISH(dak)`
+Profiel: ~47 tiles · hoogste +21 · laagste +0 · eind +2
+⭐ 15 / 30 (vast)
 
-**5. Valbijl** – VALLEI · *nieuw: verticale zaag*
-`START(klif) · AF(3,4) · VZAAG(4,normaal,0) · KUIL(4,1) · VZAAG(3,snel,0) · OP(3,3) · OP(2,3) · FINISH(plateau)`
-Profiel: ~35 tiles · hoogste +2 · laagste -4 · eind +2
-⭐ 12 / 24
+**5. Valbijl** – VALLEI · *nieuw: verticale zaag + dak-trampoline (geheime ster op het dak)*
+`START(klif) · AF(3,4) · VZAAG(4,normaal,0) · TRAMPING-DAK(13) · KUIL(4,1) · VZAAG(3,snel,0) · OP(3,3) · OP(2,3) · FINISH(plateau)`
+Profiel: ~49 tiles · hoogste +14 · laagste -4 · eind +2
+⭐ 15 / 30
 
 **6. Sloopkogel** – TRAPPEN · *nieuw: kogel*
-`START(vlak) · TRAP(2,1,3) · KOGEL(6,0,normaal) · TRAP(2,1,2) · ZAAG(2,normaal,0,klein) · KUIL(5,1) · FINISH(dal)`
-Profiel: ~50 tiles · hoogste +4 · laagste +0 · eind +2
-⭐ 15 / 30
+`START(vlak) · TRAP(2,1,3) · TRAMPING(16) · KOGEL(6,0,normaal) · TRAP(2,1,2) · ZAAG(2,normaal,0,klein) · KUIL(5,1) · FINISH(dal)`
+Profiel: ~64 tiles · hoogste +22 · laagste +0 · eind +2
+⭐ 18 / 36
 
 **7. Glijbaan** – KLOOF · *nieuw: bewegend platform*
-`START(kort) · KUIL(3,3) · PLATFORM(17,normaal,0) · OP(3,4) · VZAAG(4,normaal,0.5) · FINISH(piek)`
-Profiel: ~43 tiles · hoogste +5 · laagste -3 · eind +5
-⭐ 15 / 30
+`START(kort) · KUIL(3,3) · PLATFORM(17,normaal,0) · TRAMPING(14) · OP(3,4) · VZAAG(4,normaal,0.5) · FINISH(piek)`
+Profiel: ~57 tiles · hoogste +18 · laagste -3 · eind +5
+⭐ 18 / 36
 
 **8. De Lift** – KLIM · *nieuw: lift*
-`START(dal) · KUIL(5,2) · LIFT(9) · KOGEL(5,0,normaal) · AF(3,3) · FINISH(plateau)`
-Profiel: ~41 tiles · hoogste +9 · laagste -2 · eind +6
-⭐ 15 / 30
+`START(dal) · KUIL(5,2) · LIFT(9) · TRAMPING-DAK(14) · KOGEL(5,0,normaal) · AF(3,3) · FINISH(plateau)`
+Profiel: ~55 tiles · hoogste +27 · laagste -2 · eind +6
+⭐ 18 / 36
 
 **9. Pilaren en Dal** – VALLEI · *nieuw: dal + pilaren*
-`START(vlak) · DAL(8,4,3) · PILAREN(3/2/3,2,4/3/4/4) · ZAAG(2,normaal,0.5,normaal) · FINISH(pilaar)`
-Profiel: ~53 tiles · hoogste +3 · laagste -4 · eind +3
-⭐ 15 / 30
+`START(vlak) · DAL(8,4,3) · TRAMPING(12) · PILAREN(3/2/3,2,4/3/4/4) · ZAAG(2,normaal,0.5,normaal) · FINISH(pilaar)`
+Profiel: ~67 tiles · hoogste +16 · laagste -4 · eind +3
+⭐ 18 / 36
 
 **10. Drie Hoog** – ZIGZAG · *nieuw: toren · finale*
-`START(kort) · ZAAG(2,normaal,0,groot) · TOREN(3,op,spikes/leeg/spikes) · KOGEL(7,0,normaal,muur 3) · KUIL-OP(4,+2) · FINISH(dak)`
-Profiel: ~59 tiles · hoogste +17 · laagste +0 · eind +17
-⭐ 19 / 38
+`START(kort) · ZAAG(2,normaal,0,groot) · TRAMPING(13) · CHECKPOINT(21,0) · TOREN(3,op,spikes/leeg/spikes) · CHECKPOINT(37,-12) · KOGEL(7,0,normaal,muur 3) · KUIL-OP(4,+2) · FINISH(dak)`
+Profiel: ~73 tiles · hoogste +17 · laagste +0 · eind +17
+⭐ 22 / 44
 
 ### Wereld 2 – De Steengroeve
 
 **11. Hangzaag** – KLOOF · *nieuw: zaag boven een kuil*
-`START(vlak) · KUIL(5,1)+HANGZAAG(2,3,normaal,normaal) · HEUVEL(+2,-1) · KUIL-OP(5,+1)+HANGZAAG(3,2,snel,normaal) · VZAAG(5,normaal,0) · FINISH(plateau)`
-Profiel: ~38 tiles · hoogste +2 · laagste -1 · eind +2
-⭐ 13 / 26
+`START(vlak) · KUIL(5,1)+HANGZAAG(2,3,normaal,normaal) · HEUVEL(+2,-1) · TRAMPING-DAK(16) · KUIL-OP(5,+1)+HANGZAAG(3,2,snel,normaal) · VZAAG(5,normaal,0) · FINISH(plateau)`
+Profiel: ~52 tiles · hoogste +21 · laagste -1 · eind +2
+⭐ 16 / 32
 
 **12. Splat!** – BERG · *nieuw: splat-muur + kogel boven kuil*
-`START(kort) · OP(2,3) · KOGEL(6,0,normaal,muur 4) · KUIL(3,2) · KOGEL-KUIL(5,5,0,normaal) · AF(3,3) · ZAAG(2,normaal,0,klein) · FINISH(dal)`
-Profiel: ~53 tiles · hoogste +6 · laagste +0 · eind +1
-⭐ 17 / 34
+`START(kort) · TRAMPING(15) · OP(2,3) · KOGEL(6,0,normaal,muur 4) · KUIL(3,2) · KOGEL-KUIL(5,5,0,normaal) · AF(3,3) · ZAAG(2,normaal,0,klein) · FINISH(dal)`
+Profiel: ~67 tiles · hoogste +19 · laagste +0 · eind +1
+⭐ 19 / 38
 
 **13. Gevelklimmer** – ZIGZAG · *nieuw: schacht*
-`START(vlak) · SCHACHT(12,op,4) · KUIL(4,2) · VZAAG(3,normaal,0) · FINISH(piek)`
-Profiel: ~34 tiles · hoogste +14 · laagste +0 · eind +14
-⭐ 13 / 26
+`START(vlak) · SCHACHT(12,op,4) · TRAMPING(16) · KUIL(4,2) · VZAAG(3,normaal,0) · FINISH(piek)`
+Profiel: ~48 tiles · hoogste +32 · laagste +0 · eind +14
+⭐ 16 / 32
 
 **14. De Golf** – GOLF · *nieuw: snelle zaag + tegenfase*
-`START(klif) · ZAAG(4,snel,0,normaal) · HEUVEL(+1,+1) · VZAAG(4,normaal,0) · VZAAG(4,normaal,0.5) · HEUVEL(-2) · KOGEL(6,0,normaal) · KOGEL(6,180,normaal) · FINISH(plateau)`
-Profiel: ~62 tiles · hoogste +2 · laagste +0 · eind +0
-⭐ 19 / 38
+`START(klif) · ZAAG(4,snel,0,normaal) · TRAMPING-DAK(12) · HEUVEL(+1,+1) · VZAAG(4,normaal,0) · VZAAG(4,normaal,0.5) · HEUVEL(-2) · KOGEL(6,0,normaal) · KOGEL(6,180,normaal) · FINISH(plateau)`
+Profiel: ~76 tiles · hoogste +16 · laagste +0 · eind +0
+⭐ 22 / 44
 
 **15. Mijnlift** – VALLEI · *nieuw: lift omlaag + meerdere platforms*
-`START(vlak) · OP(5,3) · OP(4,2) · LIFT-AF(10) · PLATFORMS(2,normaal,0) · OP(2,3) · FINISH(dal)`
-Profiel: ~55 tiles · hoogste +9 · laagste -3 · eind -1
-⭐ 20 / 40
+`START(vlak) · OP(5,3) · OP(4,2) · LIFT-AF(10) · TRAMPING(14) · PLATFORMS(2,normaal,0) · OP(2,3) · FINISH(dal)`
+Profiel: ~69 tiles · hoogste +17 · laagste -3 · eind -1
+⭐ 22 / 44
 
 **16. Ondergronds** – AFDALING · *nieuw: toren en schacht omlaag*
-`START(klif) · TOREN(3,omlaag,leeg/zaag/spikes) · ZAAG(3,normaal,0,normaal) · OP(4,3) · SCHACHT(12,omlaag,3) · KOGEL-KUIL(5,6,0,normaal) · FINISH(plateau)`
-Profiel: ~65 tiles · hoogste +0 · laagste -21 · eind -20
-Vanaf hier ken je alles. ⭐ 19 / 38
+`START(klif) · TOREN(3,omlaag,leeg/zaag/spikes) · TRAMPING(13) · ZAAG(3,normaal,0,normaal) · OP(4,3) · SCHACHT(12,omlaag,3) · KOGEL-KUIL(5,6,0,normaal) · FINISH(plateau)`
+Profiel: ~79 tiles · hoogste +5 · laagste -21 · eind -20
+Vanaf hier ken je alles. ⭐ 22 / 44
 
 **17. Bergbeklimmer** – KLIM
-`START(vlak) · OP(3,3) · KUIL(3,1) · VZAAG(4,snel,0) · OP(4,4) · KOGEL(5,90,normaal) · OP(5,3) · ZAAG(2,normaal,0,groot) · OP(2,5) · FINISH(piek)`
-Profiel: ~56 tiles · hoogste +16 · laagste +0 · eind +16
-⭐ 19 / 38
+`START(vlak) · OP(3,3) · KUIL(3,1) · TRAMPING-DAK(15) · VZAAG(4,snel,0) · OP(4,4) · KOGEL(5,90,normaal) · OP(5,3) · ZAAG(2,normaal,0,groot) · OP(2,5) · FINISH(piek)`
+Profiel: ~70 tiles · hoogste +22 · laagste +0 · eind +16
+⭐ 22 / 44
 
 **18. Tweede Verdieping** – ZIGZAG
-`START(kort) · TOREN(3,op,zaag/spikes/leeg) · KUIL(4,2)+HANGZAAG(2,2,normaal,normaal) · PLATFORM(18,normaal,0.5) · FINISH(plateau)`
-Profiel: ~58 tiles · hoogste +12 · laagste +0 · eind +12
-⭐ 20 / 40
+`START(kort) · TOREN(3,op,zaag/spikes/leeg) · KUIL(4,2)+HANGZAAG(2,2,normaal,normaal) · TRAMPING(12) · PLATFORM(18,normaal,0.5) · FINISH(plateau)`
+Profiel: ~72 tiles · hoogste +28 · laagste +0 · eind +12
+⭐ 23 / 46
 
 **19. Liftschacht** – KLOOF
-`START(dal) · LIFT-OVER(10,5) · KUIL(5,2)+HANGZAAG(3,3,normaal,normaal) · KOGEL(7,0,normaal,muur 3) · LIFT(9) · FINISH(piek)`
-Profiel: ~60 tiles · hoogste +24 · laagste -1 · eind +24
-⭐ 24 / 48
+`START(dal) · LIFT-OVER(10,5) · KUIL(5,2)+HANGZAAG(3,3,normaal,normaal) · KOGEL(7,0,normaal,muur 3) · TRAMPING(15) · LIFT(9) · FINISH(piek)`
+Profiel: ~74 tiles · hoogste +32 · laagste -1 · eind +24
+⭐ 27 / 54
 
 **20. Steengroeve-finale** – KLIM
-`START(vlak) · PILAREN(2/4,3,4/5/4) · LIFT(10)+HANGZAAG(5,3,normaal,normaal) · TREDEPILAREN(3,+1,4) · KOGEL(6,0,normaal,muur 3) · TOREN(3,op,spikes/zaag/vzaag) · FINISH(dak)`
-Profiel: ~104 tiles · hoogste +29 · laagste -1 · eind +29
-⭐ 34 / 68
+`START(vlak) · TRAMPING-DAK(12) · PILAREN(2/4,3,4/5/4) · LIFT(10)+HANGZAAG(5,3,normaal,normaal) · TREDEPILAREN(3,+1,4) · KOGEL(6,0,normaal,muur 3) · TOREN(3,op,spikes/zaag/vzaag) · FINISH(dak)`
+Profiel: ~118 tiles · hoogste +29 · laagste -1 · eind +29
+⭐ 36 / 72
 
 ### Wereld 3 – De Zagerij
 
@@ -413,9 +494,9 @@ Profiel: ~79 tiles · hoogste +9 · laagste -2 · eind +9
 ### Wereld 4 – De Sloopwijk
 
 **31. Over de Kuil** – PLATEAU
-`START(vlak) · KOGEL-KUIL(5,6,0,normaal) · ZAAG(3,snel,0,klein) · PILAREN(2/3,2,4/4/3) · OP(2,4) · FINISH(plateau)`
-Profiel: ~55 tiles · hoogste +3 · laagste -1 · eind +2
-⭐ 16 / 32
+`START(vlak) · TRAMPING(13) · KOGEL-KUIL(5,6,0,normaal) · ZAAG(3,snel,0,klein) · PILAREN(2/3,2,4/4/3) · OP(2,4) · FINISH(plateau)`
+Profiel: ~69 tiles · hoogste +17 · laagste -1 · eind +2
+⭐ 19 / 38
 
 **32. Dubbel** – GOLF · *hoogtepunt: twee kogels in tegenfase*
 `START(kort) · HEUVEL(+1,-1) · KOGEL(5,0,normaal) · KOGEL(7,180,normaal) · VZAAG(4,normaal,0.2) · OP(3,3) · KUIL(4,3) · FINISH(dal)`
@@ -485,9 +566,9 @@ Profiel: ~48 tiles · hoogste +12 · laagste +0 · eind +12
 ⭐ 16 / 32
 
 **45. Hijskraan** – KLOOF
-`START(vlak) · TOREN(3,op,zaag/spikes/leeg) · KOGEL(7,0,normaal,muur 3) · PLATFORM(20,normaal,0.4) · FINISH(piek)`
-Profiel: ~78 tiles · hoogste +17 · laagste +0 · eind +17
-⭐ 25 / 50
+`START(vlak) · TRAMPING(15) · TOREN(3,op,zaag/spikes/leeg) · KOGEL(7,0,normaal,muur 3) · PLATFORM(20,normaal,0.4) · FINISH(piek)`
+Profiel: ~92 tiles · hoogste +19 · laagste +0 · eind +17
+⭐ 27 / 54
 
 **46. Trappenhuis** – TRAPPEN
 `START(klif) · AF(2,3) · TRAP(5,3,7)+KUIL(3,1)@trede 2,4 · VZAAG(4,normaal,0) · VZAAG(5,normaal,0.5) · KOGEL(6,90,normaal) · FINISH(pilaar)`
@@ -557,9 +638,9 @@ Profiel: ~49 tiles · hoogste +2 · laagste -16 · eind +2
 ⭐ 18 / 36
 
 **59. Sprongenreeks** – RACE · *hoogtepunt: vier krachtsprongen op rij*
-`START(kort) · KUIL-OP(8,0) · KUIL-OP(7,+2) · KUIL-OP(8,-3) · KUIL-OP(6,+4) · KOGEL(6,200,normaal) · VZAAG(3,snel,0) · FINISH(plateau)`
-Profiel: ~63 tiles · hoogste +3 · laagste -2 · eind +3
-Landingen van 2 breed, geen rust. ⭐ 18 / 36
+`START(kort) · TRAMPING(16) · KUIL-OP(8,0) · KUIL-OP(7,+2) · KUIL-OP(8,-3) · KUIL-OP(6,+4) · KOGEL(6,200,normaal) · VZAAG(3,snel,0) · FINISH(plateau)`
+Profiel: ~77 tiles · hoogste +20 · laagste -2 · eind +3
+Landingen van 2 breed, geen rust. ⭐ 21 / 42
 
 **60. Kloof-finale** – KLIM
 `START(vlak) · PLATFORMS(3,normaal,0) · KUIL-OP(8,+2) · PILAREN(5/5,3,6/6/5) · KOGEL-KUIL(8,5,0,normaal) · LIFT-OVER(12,7) · ZAAG(4,razend,0,klein) · FINISH(piek)`
@@ -631,9 +712,9 @@ Profiel: ~60 tiles · hoogste +6 · laagste -10 · eind -10
 ⭐ 17 / 34
 
 **73. Mijnlift** – VALLEI
-`START(kort) · OP(6,3) · OP(5,2) · LIFT-AF(11) · KOGEL-KUIL(6,6,0,normaal) · OP(3,3) · ZAAG(2,normaal,0,groot) · FINISH(piek)`
-Profiel: ~49 tiles · hoogste +11 · laagste -1 · eind +5
-⭐ 19 / 38
+`START(kort) · OP(6,3) · OP(5,2) · TRAMPING(12) · LIFT-AF(11) · KOGEL-KUIL(6,6,0,normaal) · OP(3,3) · ZAAG(2,normaal,0,groot) · FINISH(piek)`
+Profiel: ~63 tiles · hoogste +27 · laagste -1 · eind +5
+⭐ 21 / 42
 
 **74. Toren Omlaag** – ZIGZAG
 `START(klif) · TOREN(5,omlaag,zaag/spikes/zaag/leeg/spikes) · PLATFORM(17,snel,0) · FINISH(dal)`
@@ -705,9 +786,9 @@ Profiel: ~56 tiles · hoogste +24 · laagste +0 · eind +24
 ⭐ 19 / 38
 
 **87. Golfslag** – GOLF
-`START(vlak) · PILAREN(4/3/5/4,2,6/5/6/6/5)+HANGZAAG(2,2,snel,klein)@kuil 1,2,3,4,5 · VZAAG(4,snel,0) · VZAAG(4,snel,0.5) · FINISH(pilaar)`
-Profiel: ~60 tiles · hoogste +5 · laagste -1 · eind +3
-⭐ 18 / 36
+`START(vlak) · TRAMPING(14) · PILAREN(4/3/5/4,2,6/5/6/6/5)+HANGZAAG(2,2,snel,klein)@kuil 1,2,3,4,5 · VZAAG(4,snel,0) · VZAAG(4,snel,0.5) · FINISH(pilaar)`
+Profiel: ~74 tiles · hoogste +18 · laagste -1 · eind +3
+⭐ 21 / 42
 
 **88. Donder** – KLIM
 `START(dal) · LIFT(14)+HANGZAAG(7,3,snel,normaal) · KOGEL(5,0,normaal,rand) · KUIL(8,1) · ZAAG(4,razend,0,normaal) · FINISH(piek)`

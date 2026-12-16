@@ -47,11 +47,17 @@ def aantal(args, n, naam):
         raise Fout(f'{naam} heeft {len(args)} parameters, verwacht {n}')
 
 
-def bouwsteen(naam, args, lvl):
-    """Geeft (breedte, hoogteverandering, laagste, hoogste, soorten, extra) relatief aan de vloer."""
+def bouwsteen(naam, args, lvl, bijlage=False):
+    """Geeft (breedte, hoogteverandering, laagste, hoogste, soorten, extra) relatief aan de vloer.
+    bijlage=True voor een obstakel dat bij een andere bouwsteen hoort (+X): de breedte telt dan niet mee."""
     hoog = 6 if lvl >= 50 else 5
     gat = 8 if lvl >= 50 else 6
     a = args
+    if naam == 'CHECKPOINT':
+        aantal(a, 2, naam)
+        if not re.fullmatch(r'\d+', a[0]) or not re.fullmatch(r'-?\d+', a[1]):
+            raise Fout('gebruik CHECKPOINT(kolom,rij) met gehele getallen')
+        return 0, 0, 0, 0, set(), {}
     if naam == 'START':
         aantal(a, 1, naam); keuze(a[0], {'vlak', 'kort', 'klif', 'dal'}, 'begin')
         return {'vlak': 8, 'kort': 3}.get(a[0], 5), 0, 0, 0, set(), {}
@@ -79,8 +85,9 @@ def bouwsteen(naam, args, lvl):
         d = n * h if naam == 'TRAP' else -n * h
         return n * w, d, min(0, d), max(0, d), set(), {'trede': n}
     if naam == 'KUIL':
-        aantal(a, 2, naam); w = getal(a[0], 3, gat, 'breedte'); d = getal(a[1], 1, 3, 'diepte')
-        return w + 2, 0, -d, 0, {'spikes'}, {'kuil': 1}
+        aantal(a, 2, naam); w = getal(a[0], 3, gat, 'breedte')
+        d = getal(a[1], 1, 3, 'diepte') if a[1] != '-1' else -1
+        return w + 2, 0, min(0, -d), max(0, -d), {'spikes'}, {'kuil': 1}
     if naam == 'KUIL-OP':
         aantal(a, 2, naam); w = getal(a[0], 3, gat, 'breedte'); h = getal(a[1], -hoog, hoog, 'hoogteverschil')
         return w + 2, h, min(-1, h), max(0, h), {'spikes'}, {'kuil': 1}
@@ -136,6 +143,19 @@ def bouwsteen(naam, args, lvl):
                 raise Fout('KOGEL-KUIL: 5e parameter moet "muur h" zijn')
             d = getal(a[4][5:], 3, 6, 'muur')
         return max(w + 2, 2 * k + 1) + (3 if d else 0), d, -1, d, {'kogel', 'spikes'}, {'kuil': 1}
+    if naam == 'TRAMPING':
+        aantal(a, 1, naam); h = getal(a[0], 12, 16, 'hoogte van de geheime ster')
+        # h = rijen tussen de mat en de ster; de richel ligt 4 rijen boven de route, dus de ster
+        # hangt h + 4 rijen boven de vloer. Dat is ook het hoogste punt van deze bouwsteen.
+        # Als bijlage bij een kuil hangt de mat op de route, dus dan is de ster h rijen hoog.
+        if bijlage:
+            return 0, 0, 0, h, {'trampoline'}, {}
+        return 14, 0, 0, h + 4, {'trampoline'}, {}
+    if naam == 'TRAMPING-DAK':
+        aantal(a, 1, naam); h = getal(a[0], 12, 16, 'hoogte van de geheime ster')
+        # Net als TRAMPING, maar de ster staat op het dak van het gebouw ernaast: dat dak ligt
+        # h + 4 rijen boven de vloer en is ook het hoogste punt van de bouwsteen.
+        return 14, 0, 0, h + 4, {'trampoline'}, {}
     if naam == 'PLATFORM':
         aantal(a, 3, naam); w = getal(a[0], 17, 22, 'kuil'); keuze(a[1], SNEL_2, 'snelheid'); getal(a[2], 0, 1, 'vertraging')
         return w + 3, 0, -2, 0, {'platform', 'spikes'}, {}
@@ -181,6 +201,7 @@ BIJLAGE_OK = {
     'ZAAG': {'OP', 'VLAK'},
     'KOGEL': {'TRAP', 'PLATFORM', 'PLATFORMS', 'OP'},
     'KUIL': {'TRAP', 'TRAP-AF'},
+    'TRAMPING': {'KUIL', 'KUIL-OP'},   # de mat hangt in de opening van de kuil
 }
 
 
@@ -200,8 +221,11 @@ for m in levels:
     n = int(m.group(1)); vorm = m.group(3)
     delen = [x.strip() for x in m.group(4).split('·')]
     h = lo = hi = breedte = klim = wachten = obstakels = 0
+    kolom = 0
+    tramp_eind = -1
+    eind_breedte = 0
     soorten = set()
-    for seg in delen:
+    for i, seg in enumerate(delen):
         try:
             stukken = splits(seg)
             if not stukken:
@@ -211,7 +235,7 @@ for m in levels:
             for bn, ba, plek in stukken[1:]:
                 if hoofd not in BIJLAGE_OK.get(bn, set()):
                     raise Fout(f'{bn} kan niet bij {hoofd}')
-                _, _, _, _, s2, _ = bouwsteen(bn, ba, n)
+                _, _, _, _, s2, _ = bouwsteen(bn, ba, n, True)
                 srt |= s2
                 if plek:
                     soort_plek, _, nums = plek.partition(' ')
@@ -225,6 +249,11 @@ for m in levels:
                             raise Fout(f'@{plek}: {x} bestaat niet (1..{grens})')
             lo = min(lo, h + mn); hi = max(hi, h + mx)
             h += d; breedte += w
+            kolom += w
+            if hoofd in ('TRAMPING', 'TRAMPING-DAK'):
+                tramp_eind = kolom
+            if i == len(delen) - 1:
+                eind_breedte = w
             klim += max(0, d)
             soorten |= srt
             for bn, _, _ in stukken:
@@ -234,7 +263,15 @@ for m in levels:
                     obstakels += 1
         except Fout as e:
             fouten.append(f'{n}: {e}')
-    data[n] = (vorm, delen[0], delen[-1], delen[1:-1], soorten)
+    # De trampoline mag niet vlak voor de finish staan: de sprong draagt je een paar kolommen opzij
+    # en je mag nooit op de vlag (of in het finishgebied) uitkomen.
+    if tramp_eind >= 0 and tramp_eind > breedte - eind_breedte - 8:
+        fouten.append(f'{n}: trampoline te dicht bij de finish '
+                      f'({breedte - eind_breedte - tramp_eind} kolommen ervoor, minstens 8)')
+    vlaggen = [d for d in delen if d.startswith('CHECKPOINT(')]
+    if len(vlaggen) > 2 or len(set(vlaggen)) != len(vlaggen):
+        fouten.append(f'{n}: maximaal twee verschillende checkpoints')
+    data[n] = (vorm, delen[0], delen[-1], [d for d in delen[1:-1] if d not in vlaggen], soorten)
     profielen[n] = f'Profiel: ~{breedte} tiles · hoogste {hi:+d} · laagste {lo:+d} · eind {h:+d}\n'
     # Sterren: 3 s + 0,2 s/tile + 0,15 s per rij omhoog + 2 s per lift/platform + 0,7 s per ander obstakel
     drie = round(3 + 0.2 * breedte + 0.15 * klim + 2 * wachten + 0.7 * obstakels)
@@ -260,7 +297,7 @@ for n in sorted(data):
         for m2 in range(max(1, n - 9), n):
             if m2 in data and any(x == a_ and y == b_ for x, y in zip(data[m2][3], data[m2][3][1:])):
                 fouten.append(f'{n}: paar "{a_} -> {b_}" ook in {m2}')
-    obst = soorten - {'pilaren'}
+    obst = soorten - {'pilaren', 'trampoline'}   # de trampoline is geen gevaar: telt niet mee voor de variatie
     if n >= 17 and len(obst) < 3:
         fouten.append(f'{n}: maar {len(obst)} soorten obstakels {sorted(obst)}')
 
@@ -276,6 +313,8 @@ if '--schrijf' in sys.argv:
     # sterrentijden: de eerste '⭐ a / b' na elk level vervangen
     def ster(m):
         n = int(m.group(1))
+        if re.search(r'⭐ [0-9]+ / [0-9]+ [(]vast[)]', m.group(0)):
+            return m.group(0)
         blok = re.sub(r'⭐ \d+ / \d+', sterren[n], m.group(0), count=1)
         return blok
     tekst = re.sub(r'^\*\*(\d+)\. .*?(?=^\*\*\d+\. |^### |^---|\Z)', ster, tekst, flags=re.M | re.S)
