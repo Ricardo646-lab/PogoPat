@@ -343,13 +343,22 @@ func _is_sound_playing(prop_name: String) -> bool:
 
 func begin_rit() -> void:
 	is_intro_playing = true
-	camera_node.pan_speed = 0.70
-	camera_node.play_finish_preview(_klaar_voor_start)
+	has_started = false
+	if camera_node:
+		camera_node.pan_speed = 0.70
+		camera_node.play_finish_preview(_klaar_voor_start)
+	else:
+		_klaar_voor_start()
 
 
 func _klaar_voor_start() -> void:
 	is_intro_playing = false
 	has_seen_intro = true
+
+
+func _start_gameplay() -> void:
+	if has_started:
+		return
 	has_started = true
 	if has_node("/root/PokiSDK"):
 		get_node("/root/PokiSDK").call("gameplayStart")
@@ -369,6 +378,15 @@ func _input(event):
 	var is_click = event is InputEventMouseButton and event.pressed
 	var is_touch = event is InputEventScreenTouch and event.pressed
 
+	if is_intro_playing and not is_dead and (is_key_press or is_click or is_touch):
+		if event is InputEventKey and event.keycode == KEY_ESCAPE:
+			return
+		if camera_node and camera_node.has_method("sla_over"):
+			camera_node.sla_over()
+		_klaar_voor_start()
+		_start_gameplay()
+		return
+
 	if not has_started and not is_dead and not is_intro_playing and (is_key_press or is_click or is_touch):
 		if event is InputEventKey and event.keycode == KEY_ESCAPE:
 			return
@@ -376,16 +394,11 @@ func _input(event):
 		if not has_seen_intro and camera_node and camera_node.has_method("play_finish_preview"):
 			is_intro_playing = true
 			camera_node.play_finish_preview(func():
-				has_seen_intro = true
-				has_started = true
-				is_intro_playing = false
-				if has_node("/root/PokiSDK"):
-					get_node("/root/PokiSDK").call("gameplayStart")
+				_klaar_voor_start()
+				_start_gameplay()
 			)
 		else:
-			has_started = true
-			if has_node("/root/PokiSDK"):
-				get_node("/root/PokiSDK").call("gameplayStart")
+			_start_gameplay()
 
 
 func pause_game():
@@ -674,10 +687,12 @@ func _update_landing_shadow() -> void:
 func _physics_process(delta):
 	if not Engine.is_editor_hint() and kleuren and not is_dead and not level_finished:
 		if is_intro_playing and (Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right") or Input.is_action_pressed("charge_jump")):
-			camera_node.sla_over()
+			if camera_node and camera_node.has_method("sla_over"):
+				camera_node.sla_over()
 			_klaar_voor_start()
+			_start_gameplay()
 		helm_tijd = maxf(0.0, helm_tijd - delta)
-		if is_intro_playing or (has_started and is_on_floor() and absf(velocity.x) < 1 and not is_charging):
+		if is_intro_playing or not has_started or (has_started and is_on_floor() and absf(velocity.x) < 1 and not is_charging):
 			rust_tijd += delta
 			queue_redraw()
 		else:
@@ -1669,8 +1684,6 @@ func respawn() -> void:
 		$DeathEffect.hide_effect()
 
 	has_started = false
-	if kleuren:
-		_klaar_voor_start()
 	queue_redraw()
 	respawned.emit()
 
