@@ -114,6 +114,10 @@ func _probeer_spring(wie: Node2D) -> bool:
 	if boing and boing.stream != null:
 		boing.pitch_scale = randf_range(0.94, 1.08)   # elke sprong net anders
 		boing.play()
+	elif has_node("/root/AudioManager"):
+		var am := get_node("/root/AudioManager")
+		am.trampoline_sound.pitch_scale = randf_range(0.94, 1.08)
+		am.play_trampoline()
 	return true
 
 
