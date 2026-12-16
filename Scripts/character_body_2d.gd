@@ -49,7 +49,8 @@ var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 
 # --- Momentum, Small Platform Landing & Ledge ---
 @export_group("Momentum & Landing Assist")
-@export_range(0.0, 1.0, 0.05) var charge_momentum_keep: float = 0.8
+@export_range(0.0, 1.0, 0.05) var charge_momentum_keep: float = 0.85
+@export var charge_momentum_buffer: float = 0.38
 @export_range(0.0, 0.6, 0.05) var jump_momentum_bonus: float = 0.18
 @export var air_steer_max_speed: float = 330.0
 @export var max_air_horizontal_speed: float = 520.0
@@ -116,6 +117,7 @@ var _air_hold_timer: float = 0.0
 var _air_hold_dir: float = 0.0
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
+var _charge_momentum_timer: float = 0.0
 var _landing_grip_timer: float = 0.0
 var _landing_grip_dir: float = 0.0
 var _terrain_radius_blend: float = 0.0
@@ -470,6 +472,8 @@ func _can_start_charge() -> bool:
 		return false
 	if _is_pogo_tip_on_floor() or _coyote_timer > 0.0:
 		return true
+	if velocity.y > 260.0:
+		return false
 	if absf(wrapf(angle, -PI, PI)) > deg_to_rad(aim_max_angle_deg + 12.0):
 		return false
 	return test_move(global_transform, Vector2(0.0, hop_charge_grace_dist))
@@ -736,6 +740,15 @@ func _physics_process(delta):
 	else:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
 
+	if is_charging and not _can_start_charge():
+		is_charging = false
+		just_released_charge = true
+		_charge_momentum_timer = 0.0
+		current_jump_charge = 0.0
+		charge_changed.emit(0.0)
+		_stop_sound("charge_sound")
+		_stop_sound("charge_loop_sound")
+
 	var charge_held: bool = charge_pressed or _jump_buffer_timer > 0.0
 	var wants_charge: bool = charge_held and not just_released_charge and (is_charging or _can_start_charge())
 
@@ -771,12 +784,24 @@ func _physics_process(delta):
 	elif wants_charge:
 		if direction != 0.0:
 			is_facing_right = direction > 0.0
-			var target_charge_vx: float = direction * move_speed * charge_momentum_keep
-			var turning_around: bool = velocity.x != 0.0 and signf(direction) != signf(velocity.x)
-			var accel: float = ground_friction * 1.4 if turning_around else air_acceleration * 0.85
-			velocity.x = move_toward(velocity.x, target_charge_vx, accel * delta)
+
+		var keeping_momentum: bool = (
+			_charge_momentum_timer > 0.0
+			and direction != 0.0
+			and velocity.x != 0.0
+			and signf(direction) == signf(velocity.x)
+		)
+
+		if keeping_momentum:
+			_charge_momentum_timer = maxf(0.0, _charge_momentum_timer - delta)
+			var glide_drag: float = (ground_friction * 0.14) if is_on_floor() else (air_friction * 0.6)
+			velocity.x = move_toward(velocity.x, 0.0, glide_drag * delta)
 		else:
-			velocity.x = move_toward(velocity.x, 0.0, ground_friction * 0.4 * delta)
+			_charge_momentum_timer = 0.0
+			var brake_rate: float = (ground_friction * 0.95) if is_on_floor() else (air_friction * 1.5)
+			if direction != 0.0 and velocity.x != 0.0 and signf(direction) != signf(velocity.x):
+				brake_rate *= 1.4
+			velocity.x = move_toward(velocity.x, 0.0, brake_rate * delta)
 	elif is_springing:
 		# Trampolinesprong: recht omhoog met een beetje bijsturen
 		if direction != 0.0:
@@ -861,6 +886,12 @@ func _physics_process(delta):
 		if not is_charging:
 			is_charging = true
 			current_jump_charge = min_jump_force
+			if absf(velocity.x) > 40.0:
+				var max_keep_vx: float = move_speed * charge_momentum_keep
+				velocity.x = clampf(velocity.x, -max_keep_vx, max_keep_vx)
+				_charge_momentum_timer = charge_momentum_buffer
+			else:
+				_charge_momentum_timer = 0.0
 
 			if not _is_sound_playing("charge_sound") and not _is_sound_playing("charge_loop_sound"):
 				_play_sound("charge_sound")
@@ -877,6 +908,7 @@ func _physics_process(delta):
 	elif is_charging:
 		_stop_sound("charge_sound")
 		_stop_sound("charge_loop_sound")
+		_charge_momentum_timer = 0.0
 
 		var jump_ratio = inverse_lerp(min_jump_force, max_jump_force, current_jump_charge)
 
@@ -1085,6 +1117,7 @@ func launch(launch_velocity: Vector2) -> void:
 	just_released_charge = false
 	is_fallen = false
 	is_flipping = false
+	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_air_hold_timer = 0.0
 	current_jump_charge = 0.0
@@ -1112,6 +1145,7 @@ func spring(hoogte_px: float) -> void:
 
 	is_charging = false
 	just_released_charge = false
+	_charge_momentum_timer = 0.0
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
 	_stop_sound("charge_sound")
@@ -1249,6 +1283,7 @@ func _on_land() -> void:
 
 		is_fallen = true
 		is_charging = false
+		_charge_momentum_timer = 0.0
 		_landing_grip_timer = 0.0
 		current_jump_charge = 0.0
 		charge_changed.emit(0.0)
@@ -1555,6 +1590,7 @@ func die(splat_normal: Vector2 = Vector2.ZERO):
 	is_springing = false
 	is_fallen = false
 	_has_landing_shadow = false
+	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_air_hold_timer = 0.0
 	_air_hold_dir = 0.0
@@ -1604,6 +1640,7 @@ func respawn() -> void:
 	is_springing = false
 	is_fallen = false
 	_has_landing_shadow = false
+	_charge_momentum_timer = 0.0
 	_landing_grip_timer = 0.0
 	_terrain_radius_blend = 0.0
 	_air_hold_timer = 0.0
@@ -1655,6 +1692,7 @@ func _voltooi_level() -> void:
 	has_started = false
 	velocity = Vector2.ZERO
 	is_charging = false
+	_charge_momentum_timer = 0.0
 	current_jump_charge = 0.0
 	charge_changed.emit(0.0)
 
